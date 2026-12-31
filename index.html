@@ -203,6 +203,44 @@
       }
       .swatch { height: 32px; }
     }
+    /* AI API Settings Modal & Live MCP Agent Tool Log */
+    input[type="password"] {
+      background: #10141c; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 8px; font-size: 12px; outline: none;
+    }
+    input[type="password"]:focus { border-color: var(--accent); }
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 100;
+      background: rgba(5, 8, 14, 0.68); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 440px; max-height: 88dvh; overflow-y: auto;
+      background: #171c26; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .modal-card label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; }
+    .agent-log {
+      display: none; position: fixed; right: 14px; bottom: 58px; z-index: 48;
+      width: min(420px, calc(100vw - 24px)); max-height: 240px; overflow-y: auto;
+      background: rgba(16, 20, 29, 0.95); border: 1px solid rgba(59,130,246,0.45);
+      backdrop-filter: blur(14px); border-radius: 12px; padding: 10px 12px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.55); font-size: 11px;
+    }
+    .agent-log.open { display: flex; flex-direction: column; gap: 5px; }
+    .agent-step {
+      font-family: ui-monospace, Consolas, monospace; font-size: 10.5px;
+      padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,0.04);
+      color: #cbd5e1; word-break: break-word;
+    }
+    .agent-step.ok { border-left: 2px solid #22c55e; }
+    .agent-step.err { border-left: 2px solid #ef4444; color: #fca5a5; }
+    .agent-step.info { border-left: 2px solid #3b82f6; color: #93c5fd; }
+    @media (max-width: 900px) {
+      .agent-log { left: 10px; right: 10px; width: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); }
+    }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
   </style>
@@ -408,11 +446,69 @@
 
   <!-- BOTTOM AI BAR -->
   <footer id="aiBar" class="ai-bar">
-    <span style="font-weight:700; color:var(--accent);">AI:</span>
-    <input id="aiPrompt" type="text" value="Bir kamyon oluştur" style="flex:1; min-width:0;" placeholder="Örn: Bir kamyon oluştur | Kasayı kırmızıya boya | Tekerlekleri büyüt | Yeni far ekle" />
-    <button id="btnAiSend" class="active">✦ Generate / Edit</button>
-    <span id="statusText" style="color:var(--muted); max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Voxel Sculpt Ready</span>
+    <button id="btnAiConfig" title="AI API &amp; MCP Settings">⚙ API</button>
+    <input id="aiPrompt" type="text" style="flex:1; min-width:0;" placeholder="AI Agent komutu: Spor araba yap | Tekerlekleri büyüt ve siyah yap | Çatıya baca ekle" />
+    <button id="btnAiSend" class="active">✦ Run Agent</button>
+    <span id="statusText" style="color:var(--muted); max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Voxel Sculpt Ready</span>
   </footer>
+
+  <!-- LIVE MCP AGENT TOOL LOG -->
+  <div id="agentLog" class="agent-log">
+    <div class="row" style="justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:5px; margin-bottom:2px;">
+      <span id="agentLogTitle" style="font-weight:700; color:#93c5fd;">✦ AI Agent (MCP Tools)</span>
+      <div class="row">
+        <button id="btnAgentStop" class="danger" style="display:none; padding:2px 7px; font-size:11px;">■ Stop</button>
+        <button id="btnAgentLogClose" style="padding:2px 7px; font-size:11px;">✕</button>
+      </div>
+    </div>
+    <div id="agentSteps" style="display:flex; flex-direction:column; gap:4px;"></div>
+  </div>
+
+  <!-- AI API & MCP SETTINGS MODAL -->
+  <div id="aiSettingsModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="row" style="justify-content:space-between;">
+        <span style="font-weight:700; font-size:14px;">⚙ AI Agent API &amp; MCP Ayarları</span>
+        <button id="btnCloseAiModal" style="padding:3px 8px;">✕</button>
+      </div>
+      <div style="color:var(--muted); font-size:11px; line-height:1.45;">
+        Gerçek AI API anahtarını girerek uygulamanın <b>13 MCP aracını</b> (parça oluşturma, küp/silindir/küre çizme, boyama, transform) canlı kullanan AI Agent'ı bağlayabilirsin. Anahtar yalnızca bu tarayıcının <code>localStorage</code> alanında saklanır.
+      </div>
+      <label>
+        AI Sağlayıcı (Provider)
+        <select id="cfgProvider">
+          <option value="gemini">Google Gemini API (Direct — gemini-2.5-flash)</option>
+          <option value="openai">OpenAI-Compatible API (OpenAI / OpenRouter / Groq / Ollama)</option>
+        </select>
+      </label>
+      <label id="cfgBaseUrlWrap" style="display:none;">
+        API Base URL (OpenAI-Compatible)
+        <input id="cfgBaseUrl" type="text" value="https://api.openai.com/v1" placeholder="https://api.openai.com/v1" />
+      </label>
+      <label>
+        Model Adı
+        <input id="cfgModel" type="text" value="gemini-2.5-flash" placeholder="gemini-2.5-flash veya gpt-4o-mini" />
+      </label>
+      <label>
+        API Key
+        <input id="cfgApiKey" type="password" placeholder="AIza... veya sk-..." autocomplete="off" />
+      </label>
+      <label>
+        Çalışma Modu
+        <select id="cfgExecMode">
+          <option value="auto">Auto-Run (Agent araçları canlı uygulasın — 1 Undo adımı)</option>
+          <option value="preview">Preview &amp; Approve (Önce planı göster, onayla)</option>
+        </select>
+      </label>
+      <div class="row" style="justify-content:space-between; margin-top:4px;">
+        <button id="btnCopyMcpSchema" title="Harici MCP istemcileri için 13 tool şemasını kopyala">📋 MCP Schema Kopyala</button>
+        <div class="row">
+          <button id="btnClearAiCfg" class="danger">Temizle</button>
+          <button id="btnSaveAiCfg" class="success">✓ Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- MOBILE FLOATING BOTTOM DOCK (<= 900px) -->
   <nav class="mobile-dock" aria-label="Mobile Tools">
@@ -612,13 +708,26 @@ orbit.target.set(16, 5, 16);
 
 const gizmo = new TransformControls(camera, renderer.domElement);
 gizmo.setSpace('world');
+gizmo.setSize(0.95);
 scene.add(gizmo.getHelper());
+let gizmoBefore = null;
 gizmo.addEventListener('dragging-changed', e => {
   orbit.enabled = !e.value;
-  if (e.value) gizmoBefore = cloneModel();
-  else if (gizmoBefore) { syncTransformFromMesh(); pushUndo(gizmoBefore); gizmoBefore = null; updateInspector(); }
+  if (e.value) {
+    gizmoBefore = cloneModel();
+  } else if (gizmoBefore) {
+    syncTransformFromMesh();
+    pushUndo(gizmoBefore);
+    gizmoBefore = null;
+    updateInspector();
+  }
 });
-let gizmoBefore = null;
+gizmo.addEventListener('objectChange', () => {
+  if (gizmo.dragging) {
+    syncTransformFromMesh();
+    updateInspector();
+  }
+});
 
 // Lighting
 scene.add(new THREE.AmbientLight(0xdbe4f0, 0.75));
@@ -695,15 +804,43 @@ function rebuildGuides() {
   guidesGroup.add(new THREE.AxesHelper(6));
 }
 
+const partPivots = new Map(); // partId -> [cx, cy, cz]
+
+function computePartPivot(part) {
+  const keys = Object.keys(part.voxels);
+  if (!keys.length) return [model.bounds.x / 2, 0, model.bounds.z / 2];
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (const key of keys) {
+    const [x, y, z] = pk(key);
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  return [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2, (minZ + maxZ + 1) / 2];
+}
+
 function rebuildScene() {
   gizmo.detach();
   modelGroup.clear();
   partMeshes.clear();
+  partPivots.clear();
 
   for (const part of model.parts) {
+    partPivots.set(part.id, computePartPivot(part));
+  }
+
+  for (const part of model.parts) {
+    const pivot = partPivots.get(part.id);
+    const parentPivot = (part.parentId && partPivots.has(part.parentId)) ? partPivots.get(part.parentId) : [0, 0, 0];
+
     const grp = new THREE.Group();
     grp.userData.partId = part.id;
-    grp.position.set(...part.pos);
+    grp.position.set(
+      part.pos[0] + pivot[0] - parentPivot[0],
+      part.pos[1] + pivot[1] - parentPivot[1],
+      part.pos[2] + pivot[2] - parentPivot[2]
+    );
     grp.rotation.set(THREE.MathUtils.degToRad(part.rot[0]), THREE.MathUtils.degToRad(part.rot[1]), THREE.MathUtils.degToRad(part.rot[2]));
     grp.scale.set(...part.scale);
     grp.visible = part.visible;
@@ -716,7 +853,9 @@ function rebuildScene() {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(data.colors, 3));
       geo.setIndex(data.indices);
       const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.55, metalness:0.1 }));
+      mesh.position.set(-pivot[0], -pivot[1], -pivot[2]);
       mesh.userData.partId = part.id;
+      grp.userData.voxelMesh = mesh;
       grp.add(mesh);
     }
     partMeshes.set(part.id, grp);
@@ -728,15 +867,19 @@ function rebuildScene() {
     else modelGroup.add(grp);
   }
 
+  modelGroup.updateMatrixWorld(true);
   attachGizmoIfNeeded();
   updateOptimizationStats();
 }
 
 function attachGizmoIfNeeded() {
   if (editMode === 'part' && selectedPartId && partMeshes.has(selectedPartId)) {
-    gizmo.attach(partMeshes.get(selectedPartId));
+    const grp = partMeshes.get(selectedPartId);
+    gizmo.attach(grp);
+    gizmo.enabled = true;
   } else {
     gizmo.detach();
+    gizmo.enabled = false;
   }
 }
 
@@ -744,9 +887,23 @@ function syncTransformFromMesh() {
   const part = getPart(selectedPartId);
   const grp = partMeshes.get(selectedPartId);
   if (!part || !grp) return;
-  part.pos = [grp.position.x, grp.position.y, grp.position.z];
-  part.rot = [THREE.MathUtils.radToDeg(grp.rotation.x), THREE.MathUtils.radToDeg(grp.rotation.y), THREE.MathUtils.radToDeg(grp.rotation.z)];
-  part.scale = [Math.max(0.05, grp.scale.x), Math.max(0.05, grp.scale.y), Math.max(0.05, grp.scale.z)];
+  const pivot = partPivots.get(part.id) || [0, 0, 0];
+  const parentPivot = (part.parentId && partPivots.has(part.parentId)) ? partPivots.get(part.parentId) : [0, 0, 0];
+  part.pos = [
+    +(grp.position.x - pivot[0] + parentPivot[0]).toFixed(3),
+    +(grp.position.y - pivot[1] + parentPivot[1]).toFixed(3),
+    +(grp.position.z - pivot[2] + parentPivot[2]).toFixed(3)
+  ];
+  part.rot = [
+    +THREE.MathUtils.radToDeg(grp.rotation.x).toFixed(2),
+    +THREE.MathUtils.radToDeg(grp.rotation.y).toFixed(2),
+    +THREE.MathUtils.radToDeg(grp.rotation.z).toFixed(2)
+  ];
+  part.scale = [
+    +Math.max(0.05, grp.scale.x).toFixed(3),
+    +Math.max(0.05, grp.scale.y).toFixed(3),
+    +Math.max(0.05, grp.scale.z).toFixed(3)
+  ];
 }
 
 // ==================== VOXEL SCULPTING ENGINE ====================
@@ -801,8 +958,17 @@ function pickVoxel(clientX, clientY) {
 }
 
 const ghostGeo = new THREE.BoxGeometry(1.03, 1.03, 1.03);
-function showGhost(cells, colorHex) {
+function showGhost(cells, colorHex, targetPartId = null) {
   ghostGroup.clear();
+  ghostGroup.position.set(0, 0, 0);
+  ghostGroup.rotation.set(0, 0, 0);
+  ghostGroup.scale.set(1, 1, 1);
+  if (targetPartId && partMeshes.has(targetPartId)) {
+    const grp = partMeshes.get(targetPartId);
+    const refObj = grp.userData.voxelMesh || grp;
+    refObj.updateWorldMatrix(true, false);
+    refObj.matrixWorld.decompose(ghostGroup.position, ghostGroup.quaternion, ghostGroup.scale);
+  }
   const mat = new THREE.MeshBasicMaterial({ color:colorHex, transparent:true, opacity:0.48, depthWrite:false });
   for (const [x,y,z] of cells.slice(0, 64)) {
     const m = new THREE.Mesh(ghostGeo, mat);
@@ -843,7 +1009,25 @@ renderer.domElement.addEventListener('pointerdown', e => {
     }
     if (touchOrbitMode) return;
   }
-  if (e.button !== 0 || e.altKey || editMode === 'part') return;
+  if (e.button !== 0 || e.altKey) return;
+
+  // Part Gizmo mode: clicking a part selects it and moves gizmo to its center (unless dragging/hovering a gizmo axis)
+  if (editMode === 'part') {
+    if (gizmo.dragging || gizmo.axis !== null) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(modelGroup.children, true);
+    if (hits.length > 0 && hits[0].object.userData.partId) {
+      selectedPartId = hits[0].object.userData.partId;
+      refreshHierarchy();
+      updateInspector();
+      attachGizmoIfNeeded();
+    }
+    return;
+  }
+
   const pick = pickVoxel(e.clientX, e.clientY);
   if (!pick) return;
   const part = getPart(pick.partId) || getPart(selectedPartId);
@@ -886,7 +1070,7 @@ renderer.domElement.addEventListener('pointermove', e => {
     for (let x=Math.min(boxStart[0],boxEnd[0]); x<=Math.max(boxStart[0],boxEnd[0]); x++)
       for (let y=Math.min(boxStart[1],boxEnd[1]); y<=Math.max(boxStart[1],boxEnd[1]); y++)
         for (let z=Math.min(boxStart[2],boxEnd[2]); z<=Math.max(boxStart[2],boxEnd[2]); z++) cells.push([x,y,z]);
-    showGhost(cells, e.shiftKey ? '#ef4444' : (model.palette[activeMatId]?.color || '#3b82f6'));
+    showGhost(cells, e.shiftKey ? '#ef4444' : (model.palette[activeMatId]?.color || '#3b82f6'), boxPartId);
     return;
   }
   if (isSculpting) {
@@ -898,7 +1082,7 @@ renderer.domElement.addEventListener('pointermove', e => {
 
   const previewCells = (voxelTool === 'bucket' || voxelTool === 'pick') ? [cell] : expandBrush(...cell);
   const col = voxelTool === 'erase' ? '#ef4444' : (model.palette[activeMatId]?.color || '#3b82f6');
-  showGhost(previewCells, col);
+  showGhost(previewCells, col, pick.hitMesh ? pick.partId : null);
 });
 
 function finishPointer(e) {
@@ -1134,7 +1318,10 @@ function isDescendant(candidateId, ancestorId) {
 function updateInspector() {
   const p = getPart(selectedPartId);
   if (!p) { document.getElementById('partSummary').textContent = 'No part selected'; return; }
-  document.getElementById('partSummary').textContent = `${p.name} [${p.id}] | Cubes: ${Object.keys(p.voxels).length}`;
+  const f = arr => arr.map(v => Number(v).toFixed(1)).join(', ');
+  document.getElementById('partSummary').innerHTML =
+    `${p.name} [${p.id}] | Cubes: <b>${Object.keys(p.voxels).length}</b><br>` +
+    `Pos: (${f(p.pos)}) | Rot: (${f(p.rot)}) | Scl: (${f(p.scale)})`;
   document.getElementById('renameInput').value = p.name;
 
   const sel = document.getElementById('parentSelect');
@@ -1152,7 +1339,10 @@ function setMode(m) {
   editMode = m;
   document.getElementById('btnModeVoxel').classList.toggle('active', m === 'voxel');
   document.getElementById('btnModePart').classList.toggle('active', m === 'part');
-  if (m === 'part') ghostGroup.clear();
+  if (m === 'part') {
+    ghostGroup.clear();
+    document.querySelectorAll('[data-gizmo]').forEach(x => x.classList.toggle('active', x.dataset.gizmo === gizmo.mode));
+  }
   attachGizmoIfNeeded();
 }
 
@@ -1293,53 +1483,651 @@ document.getElementById('fileOpen').onchange = async e => {
 document.getElementById('btnExportObj').onclick = exportObj;
 document.getElementById('btnExportFbx').onclick = exportFbx;
 
-// AI Assistant (Offline Mock with Preview / Apply / Cancel)
-const norm = s => (s||'').toLowerCase().replace(/ı/g,'i').replace(/İ/g,'i').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ş/g,'s').replace(/ö/g,'o').replace(/ç/g,'c');
-function submitAi() {
-  const raw = document.getElementById('aiPrompt').value.trim(); if (!raw) return;
-  const n = norm(raw);
-  if (n.includes('olustur') || n.includes('create') || n.includes('generate')) {
-    let kind = null;
-    if (n.includes('kamyon')||n.includes('truck')) kind = 'truck';
-    else if (n.includes('araba')||n.includes('car')) kind = 'car';
-    else if (n.includes('ev')||n.includes('house')) kind = 'house';
-    else if (n.includes('agac')||n.includes('tree')) kind = 'tree';
-    else if (n.includes('robot')) kind = 'robot';
-    if (!kind) { setStatus('Desteklenen AI modelleri: Araba, Kamyon, Ev, Ağaç, Robot'); return; }
-    const m = createSample(kind);
-    pendingAi = { kind:'gen', summary:`Generate '${m.name}' (${m.parts.length} parts)`, model:m };
-  } else {
-    const colorMap = { kirmizi:'red', red:'red', mavi:'blue', blue:'blue', yesil:'green', sari:'yellow', beyaz:'white', siyah:'black', altin:'gold' };
-    let mat = null; for (const [ck,cv] of Object.entries(colorMap)) if (n.includes(ck)) { mat = cv; break; }
-    const targets = n.includes('kasa') ? model.parts.filter(p=>p.id.includes('cargo'))
-      : n.includes('teker') ? model.parts.filter(p=>p.id.includes('wheel'))
-      : n.includes('kabin') ? model.parts.filter(p=>p.id.includes('cab'))
-      : [getPart(selectedPartId) || model.parts[0]];
-    if (n.includes('buyut')) {
-      pendingAi = { kind:'edit', summary:`Scale ${targets.map(t=>t.name).join(', ')} by 1.3x`, run: () => targets.forEach(t => t.scale = t.scale.map(s=>s*1.3)) };
-    } else if (n.includes('sil') || n.includes('kaldir')) {
-      pendingAi = { kind:'edit', summary:`Remove ${targets.map(t=>t.name).join(', ')}`, run: () => { const ids=new Set(targets.map(t=>t.id)); model.parts = model.parts.filter(p=>!ids.has(p.id)); } };
-    } else {
-      const useMat = mat || activeMatId;
-      pendingAi = { kind:'edit', summary:`Paint ${targets.map(t=>t.name).join(', ')} -> ${useMat}`, run: () => targets.forEach(t => { for (const key of Object.keys(t.voxels)) t.voxels[key] = useMat; }) };
+// ==================== MCP-STYLE TOOL REGISTRY & REAL AI AGENT ====================
+const AI_CFG_KEY = 'voxel_studio_ai_cfg_v1';
+function loadAiConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(AI_CFG_KEY) || '{}');
+    return {
+      provider: saved.provider || 'gemini',
+      baseUrl: saved.baseUrl || 'https://api.openai.com/v1',
+      model: saved.model || (saved.provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash'),
+      apiKey: saved.apiKey || '',
+      execMode: saved.execMode || 'auto'
+    };
+  } catch {
+    return { provider:'gemini', baseUrl:'https://api.openai.com/v1', model:'gemini-2.5-flash', apiKey:'', execMode:'auto' };
+  }
+}
+function saveAiConfig(cfg) {
+  localStorage.setItem(AI_CFG_KEY, JSON.stringify(cfg));
+  updateAiConfigBadge();
+}
+function updateAiConfigBadge() {
+  const cfg = loadAiConfig();
+  const btn = document.getElementById('btnAiConfig');
+  btn.textContent = cfg.apiKey ? `⚙ ${cfg.provider === 'gemini' ? 'Gemini' : 'API'} ✓` : '⚙ API';
+  btn.classList.toggle('success', Boolean(cfg.apiKey));
+}
+
+// 13 Standard MCP-Compatible Tool Definitions (JSON Schema)
+const MCP_TOOLS = [
+  {
+    name: 'get_model_info',
+    description: 'Inspect current voxel model metadata, grid bounds, color palette IDs, and full part hierarchy with voxel counts and transforms.',
+    parameters: { type: 'object', properties: {} }
+  },
+  {
+    name: 'clear_model',
+    description: 'Reset the scene to a new empty voxel model before building a brand new object from scratch.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Model name (e.g. Sports Car)' },
+        boundsX: { type: 'integer', description: 'Grid X size (default 32, max 64)' },
+        boundsY: { type: 'integer', description: 'Grid Y size (default 32, max 64)' },
+        boundsZ: { type: 'integer', description: 'Grid Z size (default 32, max 64)' }
+      }
+    }
+  },
+  {
+    name: 'add_color',
+    description: 'Add a custom color to the model palette.',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Short color ID (e.g. crimson)' },
+        name: { type: 'string', description: 'Display name' },
+        hex: { type: 'string', description: 'Hex color (#RRGGBB)' }
+      },
+      required: ['id', 'hex']
+    }
+  },
+  {
+    name: 'create_part',
+    description: 'Create a named independent part in the hierarchy (with optional parentId for Unity/FBX hierarchy).',
+    parameters: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Unique part ID (e.g. wheel_fl, hood, roof)' },
+        name: { type: 'string', description: 'Human-readable part name (e.g. Front Left Wheel)' },
+        parentId: { type: 'string', description: 'Parent part ID or empty string for root' },
+        defaultColor: { type: 'string', description: 'Default palette color ID' }
+      },
+      required: ['id', 'name']
+    }
+  },
+  {
+    name: 'delete_part',
+    description: 'Delete a part (and its children) by partId.',
+    parameters: {
+      type: 'object',
+      properties: { partId: { type: 'string' } },
+      required: ['partId']
+    }
+  },
+  {
+    name: 'set_part_parent',
+    description: 'Change a part parent in the hierarchy (empty string makes it root).',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        parentId: { type: 'string' }
+      },
+      required: ['partId']
+    }
+  },
+  {
+    name: 'place_box',
+    description: 'Fill a 3D box of voxels inside a part. Coordinates are integers within grid bounds.',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        x: { type: 'integer' }, y: { type: 'integer' }, z: { type: 'integer' },
+        sx: { type: 'integer' }, sy: { type: 'integer' }, sz: { type: 'integer' },
+        colorId: { type: 'string' },
+        hollow: { type: 'boolean' }
+      },
+      required: ['partId', 'x', 'y', 'z', 'sx', 'sy', 'sz', 'colorId']
+    }
+  },
+  {
+    name: 'place_cylinder',
+    description: 'Fill a 3D voxel cylinder (ideal for wheels, tree trunks, towers, pipes).',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        axis: { type: 'string', enum: ['x', 'y', 'z'] },
+        cx: { type: 'number' }, cy: { type: 'number' }, cz: { type: 'number' },
+        radius: { type: 'number' },
+        length: { type: 'integer' },
+        colorId: { type: 'string' }
+      },
+      required: ['partId', 'axis', 'cx', 'cy', 'cz', 'radius', 'length', 'colorId']
+    }
+  },
+  {
+    name: 'place_sphere',
+    description: 'Fill a 3D voxel sphere or ellipsoid (ideal for tree foliage, domes, organic shapes).',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        cx: { type: 'number' }, cy: { type: 'number' }, cz: { type: 'number' },
+        rx: { type: 'number' }, ry: { type: 'number' }, rz: { type: 'number' },
+        colorId: { type: 'string' }
+      },
+      required: ['partId', 'cx', 'cy', 'cz', 'rx', 'ry', 'rz', 'colorId']
+    }
+  },
+  {
+    name: 'place_voxels',
+    description: 'Place individual voxels (fine details like headlights, eyes, stripes, mirrors).',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        voxels: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              x: { type: 'integer' }, y: { type: 'integer' }, z: { type: 'integer' },
+              colorId: { type: 'string' }
+            },
+            required: ['x', 'y', 'z', 'colorId']
+          }
+        }
+      },
+      required: ['partId', 'voxels']
+    }
+  },
+  {
+    name: 'erase_box',
+    description: 'Remove voxels inside a 3D box region of a part (ideal for carving windows, wheel wells, doorways).',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        x: { type: 'integer' }, y: { type: 'integer' }, z: { type: 'integer' },
+        sx: { type: 'integer' }, sy: { type: 'integer' }, sz: { type: 'integer' }
+      },
+      required: ['partId', 'x', 'y', 'z', 'sx', 'sy', 'sz']
+    }
+  },
+  {
+    name: 'paint_part',
+    description: 'Repaint all existing voxels of a part with a palette color ID.',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        colorId: { type: 'string' }
+      },
+      required: ['partId', 'colorId']
+    }
+  },
+  {
+    name: 'transform_part',
+    description: 'Set a part position [x,y,z], rotation degrees [x,y,z], and/or scale [x,y,z].',
+    parameters: {
+      type: 'object',
+      properties: {
+        partId: { type: 'string' },
+        pos: { type: 'array', items: { type: 'number' } },
+        rot: { type: 'array', items: { type: 'number' } },
+        scale: { type: 'array', items: { type: 'number' } }
+      },
+      required: ['partId']
     }
   }
-  document.getElementById('aiPreviewText').textContent = 'AI Preview — ' + pendingAi.summary;
-  document.getElementById('aiPreview').style.display = 'flex';
+];
+
+function executeMcpToolOnModel(targetModel, name, args = {}) {
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const findPart = id => targetModel.parts.find(p => p.id === id);
+  const ensureColor = colorId => {
+    if (targetModel.palette[colorId]) return colorId;
+    if (/^#[0-9a-fA-F]{6}$/.test(colorId || '')) {
+      const id = 'c_' + colorId.slice(1).toLowerCase();
+      targetModel.palette[id] = { id, name: colorId, color: colorId };
+      return id;
+    }
+    return 'red';
+  };
+  const inBounds = (x, y, z) =>
+    x >= 0 && x < targetModel.bounds.x && y >= 0 && y < targetModel.bounds.y && z >= 0 && z < targetModel.bounds.z;
+
+  if (name === 'get_model_info') {
+    return {
+      ok: true,
+      name: targetModel.name,
+      bounds: targetModel.bounds,
+      paletteIds: Object.keys(targetModel.palette),
+      parts: targetModel.parts.map(p => ({
+        id: p.id, name: p.name, parentId: p.parentId,
+        voxelCount: Object.keys(p.voxels).length,
+        pos: p.pos, rot: p.rot, scale: p.scale
+      }))
+    };
+  }
+  if (name === 'clear_model') {
+    targetModel.name = args.name || 'AI Voxel Model';
+    targetModel.bounds = {
+      x: clamp(Math.round(args.boundsX || 32), 8, 64),
+      y: clamp(Math.round(args.boundsY || 32), 8, 64),
+      z: clamp(Math.round(args.boundsZ || 32), 8, 64)
+    };
+    targetModel.palette = defaultPalette();
+    targetModel.parts = [];
+    return { ok: true, cleared: true, bounds: targetModel.bounds };
+  }
+  if (name === 'add_color') {
+    if (!/^#[0-9a-fA-F]{6}$/.test(args.hex || '')) return { ok: false, error: 'Invalid hex color (#RRGGBB)' };
+    targetModel.palette[args.id] = { id: args.id, name: args.name || args.id, color: args.hex };
+    return { ok: true, colorId: args.id, hex: args.hex };
+  }
+  if (name === 'create_part') {
+    const existing = findPart(args.id);
+    if (existing) return { ok: true, partId: existing.id, note: 'Already existed' };
+    const p = mkPart(args.id, args.name || args.id, args.parentId || null, ensureColor(args.defaultColor || 'red'));
+    targetModel.parts.push(p);
+    return { ok: true, partId: p.id, parentId: p.parentId };
+  }
+  if (name === 'delete_part') {
+    const beforeLen = targetModel.parts.length;
+    const isDesc = (cid, aid) => {
+      let cur = findPart(cid);
+      while (cur) { if (cur.id === aid) return true; cur = cur.parentId ? findPart(cur.parentId) : null; }
+      return false;
+    };
+    targetModel.parts = targetModel.parts.filter(p => p.id !== args.partId && !isDesc(p.id, args.partId));
+    return { ok: true, removed: beforeLen - targetModel.parts.length };
+  }
+  if (name === 'set_part_parent') {
+    const p = findPart(args.partId);
+    if (!p) return { ok: false, error: `Part '${args.partId}' not found` };
+    p.parentId = args.parentId || null;
+    return { ok: true, partId: p.id, parentId: p.parentId };
+  }
+  if (name === 'place_box') {
+    let p = findPart(args.partId);
+    if (!p) { p = mkPart(args.partId, args.partId, null, ensureColor(args.colorId)); targetModel.parts.push(p); }
+    const col = ensureColor(args.colorId);
+    const sx = clamp(Math.round(args.sx), 1, 64), sy = clamp(Math.round(args.sy), 1, 64), sz = clamp(Math.round(args.sz), 1, 64);
+    const x0 = Math.round(args.x), y0 = Math.round(args.y), z0 = Math.round(args.z);
+    let placed = 0;
+    for (let x = 0; x < sx; x++) for (let y = 0; y < sy; y++) for (let z = 0; z < sz; z++) {
+      if (args.hollow && x > 0 && x < sx - 1 && y > 0 && y < sy - 1 && z > 0 && z < sz - 1) continue;
+      if (inBounds(x0 + x, y0 + y, z0 + z)) { p.voxels[k(x0 + x, y0 + y, z0 + z)] = col; placed++; }
+    }
+    return { ok: true, partId: p.id, placed };
+  }
+  if (name === 'place_cylinder') {
+    let p = findPart(args.partId);
+    if (!p) { p = mkPart(args.partId, args.partId, null, ensureColor(args.colorId)); targetModel.parts.push(p); }
+    const col = ensureColor(args.colorId);
+    const r = clamp(Number(args.radius || 2), 0.5, 24);
+    const len = clamp(Math.round(args.length || 2), 1, 48);
+    const r2 = r * r + 0.15;
+    const axis = (args.axis || 'y').toLowerCase();
+    let placed = 0;
+    const ri = Math.ceil(r);
+    for (let d = 0; d < len; d++) {
+      for (let a = -ri; a <= ri; a++) for (let b = -ri; b <= ri; b++) {
+        if (a * a + b * b > r2) continue;
+        let vx, vy, vz;
+        if (axis === 'x') { vx = Math.round(args.cx) + d; vy = Math.round(args.cy + a); vz = Math.round(args.cz + b); }
+        else if (axis === 'z') { vx = Math.round(args.cx + a); vy = Math.round(args.cy + b); vz = Math.round(args.cz) + d; }
+        else { vx = Math.round(args.cx + a); vy = Math.round(args.cy) + d; vz = Math.round(args.cz + b); }
+        if (inBounds(vx, vy, vz)) { p.voxels[k(vx, vy, vz)] = col; placed++; }
+      }
+    }
+    return { ok: true, partId: p.id, placed };
+  }
+  if (name === 'place_sphere') {
+    let p = findPart(args.partId);
+    if (!p) { p = mkPart(args.partId, args.partId, null, ensureColor(args.colorId)); targetModel.parts.push(p); }
+    const col = ensureColor(args.colorId);
+    const rx = Math.max(0.5, Number(args.rx || 2)), ry = Math.max(0.5, Number(args.ry || 2)), rz = Math.max(0.5, Number(args.rz || 2));
+    let placed = 0;
+    for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++)
+      for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++)
+        for (let dz = -Math.ceil(rz); dz <= Math.ceil(rz); dz++) {
+          if ((dx*dx)/(rx*rx) + (dy*dy)/(ry*ry) + (dz*dz)/(rz*rz) <= 1.05) {
+            const vx = Math.round(args.cx + dx), vy = Math.round(args.cy + dy), vz = Math.round(args.cz + dz);
+            if (inBounds(vx, vy, vz)) { p.voxels[k(vx, vy, vz)] = col; placed++; }
+          }
+        }
+    return { ok: true, partId: p.id, placed };
+  }
+  if (name === 'place_voxels') {
+    let p = findPart(args.partId);
+    if (!p) { p = mkPart(args.partId, args.partId, null, 'red'); targetModel.parts.push(p); }
+    let placed = 0;
+    for (const v of (args.voxels || []).slice(0, 2000)) {
+      const x = Math.round(v.x), y = Math.round(v.y), z = Math.round(v.z);
+      if (inBounds(x, y, z)) { p.voxels[k(x, y, z)] = ensureColor(v.colorId); placed++; }
+    }
+    return { ok: true, partId: p.id, placed };
+  }
+  if (name === 'erase_box') {
+    const p = findPart(args.partId);
+    if (!p) return { ok: false, error: `Part '${args.partId}' not found` };
+    let erased = 0;
+    for (let x = 0; x < Math.round(args.sx); x++)
+      for (let y = 0; y < Math.round(args.sy); y++)
+        for (let z = 0; z < Math.round(args.sz); z++) {
+          const key = k(Math.round(args.x)+x, Math.round(args.y)+y, Math.round(args.z)+z);
+          if (p.voxels[key]) { delete p.voxels[key]; erased++; }
+        }
+    return { ok: true, partId: p.id, erased };
+  }
+  if (name === 'paint_part') {
+    const p = findPart(args.partId);
+    if (!p) return { ok: false, error: `Part '${args.partId}' not found` };
+    const col = ensureColor(args.colorId);
+    let painted = 0;
+    for (const key of Object.keys(p.voxels)) { p.voxels[key] = col; painted++; }
+    return { ok: true, partId: p.id, colorId: col, painted };
+  }
+  if (name === 'transform_part') {
+    const p = findPart(args.partId);
+    if (!p) return { ok: false, error: `Part '${args.partId}' not found` };
+    if (Array.isArray(args.pos) && args.pos.length === 3) p.pos = args.pos.map(Number);
+    if (Array.isArray(args.rot) && args.rot.length === 3) p.rot = args.rot.map(Number);
+    if (Array.isArray(args.scale) && args.scale.length === 3) p.scale = args.scale.map(v => Math.max(0.05, Number(v)));
+    return { ok: true, partId: p.id, pos: p.pos, rot: p.rot, scale: p.scale };
+  }
+  return { ok: false, error: `Unknown tool '${name}'` };
 }
+
+// Public MCP Bridge for external browser extensions / automation agents
+window.VoxelStudioMCP = {
+  version: '1.0.0',
+  listTools: () => MCP_TOOLS,
+  getModelState: () => executeMcpToolOnModel(model, 'get_model_info', {}),
+  callTool: (name, args = {}) => {
+    const before = cloneModel();
+    const res = executeMcpToolOnModel(model, name, args);
+    if (name !== 'get_model_info' && res.ok) {
+      if (!model.parts.length) model.parts.push(mkPart('main', 'Main', null, 'red'));
+      if (!getPart(selectedPartId)) selectedPartId = model.parts[0].id;
+      pushUndo(before);
+      fullRefresh();
+    }
+    return res;
+  }
+};
+
+// Agent UI Helpers
+const agentLogEl = document.getElementById('agentLog');
+const agentStepsEl = document.getElementById('agentSteps');
+let agentAbortCtrl = null;
+
+function appendAgentStep(text, kind = 'info') {
+  agentLogEl.classList.add('open');
+  const div = document.createElement('div');
+  div.className = 'agent-step ' + kind;
+  div.textContent = text;
+  agentStepsEl.appendChild(div);
+  agentLogEl.scrollTop = agentLogEl.scrollHeight;
+}
+
+const AGENT_SYSTEM_PROMPT = `You are the Voxel Studio 3D Modeling AI Agent. You control a live 3D voxel modeler using MCP-style function tools.
+Rules:
+1. When asked to create a brand new model (car, truck, house, robot, spaceship, furniture, character, etc.), FIRST call clear_model, then build a rich, detailed, multi-part hierarchy using create_part (with meaningful parentId relationships like chassis -> body, wheels, headlights, windows) and populate geometry with place_box, place_cylinder, place_sphere, place_voxels, and erase_box.
+2. When asked to edit the existing model, DO NOT call clear_model. Inspect the current parts provided in context (or call get_model_info) and modify only the requested parts.
+3. Keep all voxel coordinates strictly inside grid bounds (default 0..31 on X, Y, Z, Y=0 is the floor).
+4. Use multiple complementary palette colors (or add_color for custom hex colors) for clean, high-detail voxel art.
+5. Batch multiple tool calls per turn whenever possible for speed. When finished, reply concisely in the user's language summarizing what you built or changed.`;
+
+async function callGeminiTurn(cfg, contents, signal) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: AGENT_SYSTEM_PROMPT }] },
+      contents,
+      tools: [{ functionDeclarations: MCP_TOOLS }]
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+  const cand = data.candidates?.[0]?.content;
+  if (!cand) throw new Error('Empty response from Gemini API');
+  const calls = (cand.parts || []).filter(p => p.functionCall).map((p, i) => ({
+    id: `call_${Date.now()}_${i}`,
+    name: p.functionCall.name,
+    args: p.functionCall.args || {}
+  }));
+  const text = (cand.parts || []).filter(p => p.text).map(p => p.text).join('\n').trim();
+  return { rawContent: cand, calls, text };
+}
+
+async function callOpenAiTurn(cfg, messages, signal) {
+  const base = (cfg.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const res = await fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${cfg.apiKey}`
+    },
+    body: JSON.stringify({
+      model: cfg.model,
+      messages,
+      tools: MCP_TOOLS.map(t => ({
+        type: 'function',
+        function: { name: t.name, description: t.description, parameters: t.parameters }
+      })),
+      tool_choice: 'auto'
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+  const msg = data.choices?.[0]?.message;
+  if (!msg) throw new Error('Empty response from OpenAI-Compatible API');
+  const calls = (msg.tool_calls || []).map(tc => {
+    let parsed = {};
+    try { parsed = JSON.parse(tc.function.arguments || '{}'); } catch {}
+    return { id: tc.id, name: tc.function.name, args: parsed };
+  });
+  return { rawMessage: msg, calls, text: (msg.content || '').trim() };
+}
+
+async function submitAi() {
+  const raw = document.getElementById('aiPrompt').value.trim();
+  if (!raw) return;
+  const cfg = loadAiConfig();
+  if (!cfg.apiKey) {
+    openAiSettingsModal();
+    setStatus('Önce AI API anahtarını gir (Gemini veya OpenAI-Compatible)');
+    return;
+  }
+  if (agentAbortCtrl) return;
+
+  agentAbortCtrl = new AbortController();
+  agentStepsEl.innerHTML = '';
+  document.getElementById('btnAgentStop').style.display = 'inline-block';
+  document.getElementById('btnAiSend').disabled = true;
+  document.getElementById('agentLogTitle').textContent = `✦ AI Agent (${cfg.model})`;
+  appendAgentStep(`Prompt: ${raw}`, 'info');
+  setStatus('AI Agent çalışıyor...');
+
+  const beforeSnapshot = cloneModel();
+  const workingModel = cfg.execMode === 'preview' ? cloneModel() : model;
+  const stateSummary = JSON.stringify(executeMcpToolOnModel(workingModel, 'get_model_info', {}));
+  const userMessage = `Current model state:\n${stateSummary}\n\nUser request: ${raw}`;
+
+  const geminiContents = [{ role: 'user', parts: [{ text: userMessage }] }];
+  const openaiMessages = [
+    { role: 'system', content: AGENT_SYSTEM_PROMPT },
+    { role: 'user', content: userMessage }
+  ];
+
+  let totalToolCalls = 0;
+  let finalReply = '';
+  try {
+    for (let turn = 0; turn < 8; turn++) {
+      let result;
+      if (cfg.provider === 'gemini') {
+        result = await callGeminiTurn(cfg, geminiContents, agentAbortCtrl.signal);
+        geminiContents.push(result.rawContent);
+      } else {
+        result = await callOpenAiTurn(cfg, openaiMessages, agentAbortCtrl.signal);
+        openaiMessages.push(result.rawMessage);
+      }
+
+      if (!result.calls.length) {
+        finalReply = result.text || 'Tamamlandı.';
+        break;
+      }
+
+      const geminiResponses = [];
+      for (const call of result.calls) {
+        totalToolCalls++;
+        const toolOut = executeMcpToolOnModel(workingModel, call.name, call.args);
+        const argPreview = JSON.stringify(call.args).slice(0, 95);
+        appendAgentStep(`▶ ${call.name}(${argPreview}) → ${toolOut.ok ? 'OK' : toolOut.error}`, toolOut.ok ? 'ok' : 'err');
+        if (cfg.provider === 'gemini') {
+          geminiResponses.push({ functionResponse: { name: call.name, response: toolOut } });
+        } else {
+          openaiMessages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(toolOut) });
+        }
+      }
+
+      if (cfg.provider === 'gemini') {
+        geminiContents.push({ role: 'user', parts: geminiResponses });
+      }
+
+      // Live visual update during Auto-Run mode
+      if (cfg.execMode === 'auto') {
+        if (!workingModel.parts.length) workingModel.parts.push(mkPart('main', 'Main', null, 'red'));
+        if (!workingModel.parts.find(p => p.id === selectedPartId)) selectedPartId = workingModel.parts[0].id;
+        fullRefresh();
+      }
+    }
+
+    if (totalToolCalls > 0) {
+      if (cfg.execMode === 'auto') {
+        pushUndo(beforeSnapshot);
+        document.getElementById('btnFocus').click();
+        appendAgentStep(`✓ ${finalReply || 'Tamamlandı'} (${totalToolCalls} MCP tool, 1 Undo adımı)`, 'ok');
+        setStatus(`AI Agent tamamlandı (${totalToolCalls} araç)`);
+      } else {
+        if (!workingModel.parts.length) workingModel.parts.push(mkPart('main', 'Main', null, 'red'));
+        pendingAi = { summary: `${totalToolCalls} MCP tool çağrısı — ${finalReply || raw}`, nextModel: workingModel };
+        document.getElementById('aiPreviewText').textContent = 'AI Agent Preview — ' + pendingAi.summary;
+        document.getElementById('aiPreview').style.display = 'flex';
+        appendAgentStep(`⏸ Preview hazır (${totalToolCalls} araç). Apply veya Cancel seç.`, 'info');
+        setStatus('AI Agent önizleme onayı bekliyor');
+      }
+    } else {
+      appendAgentStep(`💬 ${finalReply || 'Modelde değişiklik yapılmadı.'}`, 'info');
+      setStatus(finalReply || 'AI yanıt verdi');
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      if (cfg.execMode === 'auto') { model = beforeSnapshot; fullRefresh(); }
+      appendAgentStep('■ İptal edildi ve önceki model geri yüklendi.', 'err');
+      setStatus('AI Agent durduruldu');
+    } else {
+      if (cfg.execMode === 'auto' && totalToolCalls > 0) { model = beforeSnapshot; fullRefresh(); }
+      appendAgentStep(`✕ API Hatası: ${err.message}`, 'err');
+      setStatus(`AI API Hatası: ${err.message}`);
+    }
+  } finally {
+    agentAbortCtrl = null;
+    document.getElementById('btnAgentStop').style.display = 'none';
+    document.getElementById('btnAiSend').disabled = false;
+  }
+}
+
+// AI Settings Modal Bindings
+function openAiSettingsModal() {
+  const cfg = loadAiConfig();
+  document.getElementById('cfgProvider').value = cfg.provider;
+  document.getElementById('cfgBaseUrl').value = cfg.baseUrl;
+  document.getElementById('cfgModel').value = cfg.model;
+  document.getElementById('cfgApiKey').value = cfg.apiKey;
+  document.getElementById('cfgExecMode').value = cfg.execMode;
+  document.getElementById('cfgBaseUrlWrap').style.display = cfg.provider === 'openai' ? 'flex' : 'none';
+  document.getElementById('aiSettingsModal').classList.add('open');
+}
+document.getElementById('cfgProvider').onchange = e => {
+  const isOai = e.target.value === 'openai';
+  document.getElementById('cfgBaseUrlWrap').style.display = isOai ? 'flex' : 'none';
+  const mInput = document.getElementById('cfgModel');
+  if (isOai && mInput.value.startsWith('gemini')) mInput.value = 'gpt-4o-mini';
+  if (!isOai && !mInput.value.startsWith('gemini')) mInput.value = 'gemini-2.5-flash';
+};
+document.getElementById('btnAiConfig').onclick = openAiSettingsModal;
+document.getElementById('btnCloseAiModal').onclick = () => document.getElementById('aiSettingsModal').classList.remove('open');
+document.getElementById('aiSettingsModal').onclick = e => { if (e.target.id === 'aiSettingsModal') e.target.classList.remove('open'); };
+document.getElementById('btnSaveAiCfg').onclick = () => {
+  saveAiConfig({
+    provider: document.getElementById('cfgProvider').value,
+    baseUrl: document.getElementById('cfgBaseUrl').value.trim() || 'https://api.openai.com/v1',
+    model: document.getElementById('cfgModel').value.trim() || 'gemini-2.5-flash',
+    apiKey: document.getElementById('cfgApiKey').value.trim(),
+    execMode: document.getElementById('cfgExecMode').value
+  });
+  document.getElementById('aiSettingsModal').classList.remove('open');
+  setStatus('AI API ayarları tarayıcıya kaydedildi');
+};
+document.getElementById('btnClearAiCfg').onclick = () => {
+  localStorage.removeItem(AI_CFG_KEY);
+  document.getElementById('cfgApiKey').value = '';
+  updateAiConfigBadge();
+  setStatus('AI API anahtarı temizlendi');
+};
+document.getElementById('btnCopyMcpSchema').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify({ server: 'VoxelStudioMCP', version: '1.0', tools: MCP_TOOLS }, null, 2));
+    setStatus('13 MCP Tool şeması panoya kopyalandı');
+  } catch { setStatus('Pano kopyalama izni reddedildi'); }
+};
+document.getElementById('btnAgentLogClose').onclick = () => agentLogEl.classList.remove('open');
+document.getElementById('btnAgentStop').onclick = () => { if (agentAbortCtrl) agentAbortCtrl.abort(); };
+
 document.getElementById('btnAiSend').onclick = submitAi;
 document.getElementById('aiPrompt').onkeydown = e => { if (e.key === 'Enter') submitAi(); };
 document.getElementById('btnAiApply').onclick = () => {
   if (!pendingAi) return;
-  if (pendingAi.kind === 'gen') loadModel(pendingAi.model);
-  else { const before = cloneModel(); pendingAi.run(); pushUndo(before); fullRefresh(); }
-  setStatus('Applied: ' + pendingAi.summary);
+  const before = cloneModel();
+  model = pendingAi.nextModel;
+  selectedPartId = model.parts[0]?.id || null;
+  pushUndo(before);
+  fullRefresh();
+  document.getElementById('btnFocus').click();
+  setStatus('Uygulandı: ' + pendingAi.summary);
   pendingAi = null; document.getElementById('aiPreview').style.display = 'none';
 };
-document.getElementById('btnAiCancel').onclick = () => { pendingAi = null; document.getElementById('aiPreview').style.display = 'none'; setStatus('AI proposal canceled'); };
+document.getElementById('btnAiCancel').onclick = () => { pendingAi = null; document.getElementById('aiPreview').style.display = 'none'; setStatus('AI planı iptal edildi'); };
+updateAiConfigBadge();
 
-// Keyboard shortcuts (disabled while typing in inputs)
+// Keyboard shortcuts (disabled while typing in inputs) + Gizmo Ctrl-Snap & Escape cancel
 window.addEventListener('keydown', e => {
+  if (e.key === 'Control') {
+    gizmo.setTranslationSnap(1);
+    gizmo.setRotationSnap(THREE.MathUtils.degToRad(15));
+    gizmo.setScaleSnap(0.25);
+  }
+  if (e.key === 'Escape') {
+    if (gizmo.dragging && gizmoBefore) {
+      model = gizmoBefore; gizmoBefore = null;
+      rebuildScene(); updateInspector();
+      setStatus('Transform iptal edildi');
+      return;
+    }
+    document.getElementById('aiSettingsModal').classList.remove('open');
+  }
   if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
   if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); document.getElementById('btnUndo').click(); return; }
   if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); document.getElementById('btnRedo').click(); return; }
@@ -1350,10 +2138,17 @@ window.addEventListener('keydown', e => {
   else if (kLow === 'l') setVoxelTool('box');
   else if (kLow === 'k') setVoxelTool('bucket');
   else if (kLow === 'i') setVoxelTool('pick');
-  else if (kLow === 'w') { setMode('part'); gizmo.setMode('translate'); }
-  else if (kLow === 'e') { setMode('part'); gizmo.setMode('rotate'); }
-  else if (kLow === 'r') { setMode('part'); gizmo.setMode('scale'); }
+  else if (kLow === 'w') { setMode('part'); gizmo.setMode('translate'); document.querySelectorAll('[data-gizmo]').forEach(x => x.classList.toggle('active', x.dataset.gizmo === 'translate')); }
+  else if (kLow === 'e') { setMode('part'); gizmo.setMode('rotate'); document.querySelectorAll('[data-gizmo]').forEach(x => x.classList.toggle('active', x.dataset.gizmo === 'rotate')); }
+  else if (kLow === 'r') { setMode('part'); gizmo.setMode('scale'); document.querySelectorAll('[data-gizmo]').forEach(x => x.classList.toggle('active', x.dataset.gizmo === 'scale')); }
   else if (kLow === 'f') document.getElementById('btnFocus').click();
+});
+window.addEventListener('keyup', e => {
+  if (e.key === 'Control') {
+    gizmo.setTranslationSnap(null);
+    gizmo.setRotationSnap(null);
+    gizmo.setScaleSnap(null);
+  }
 });
 
 function loadModel(m) {
