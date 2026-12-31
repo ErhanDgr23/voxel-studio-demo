@@ -26,9 +26,9 @@
       --success: #16a34a;
       --danger: #dc2626;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      margin: 0; padding: 0; height: 100%; height: 100dvh; overflow: hidden;
       background: var(--bg-canvas); color: var(--text);
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
       font-size: 12px; user-select: none;
@@ -49,7 +49,7 @@
       background: var(--bg-control); color: var(--text);
       border: 1px solid var(--border); border-radius: 6px;
       padding: 5px 9px; font-size: 12px; cursor: pointer;
-      white-space: nowrap; transition: border-color .12s, opacity .12s;
+      white-space: nowrap; transition: border-color .12s, opacity .12s, background .12s;
     }
     button:hover { border-color: var(--accent); opacity: 0.92; }
     button:disabled { opacity: 0.38; cursor: default; }
@@ -63,7 +63,7 @@
       padding: 5px 8px; font-size: 12px; outline: none;
     }
     input[type="text"]:focus, select:focus { border-color: var(--accent); }
-    .workspace { display: flex; flex: 1; min-height: 0; }
+    .workspace { display: flex; flex: 1; min-height: 0; position: relative; }
     .panel {
       background: var(--bg-panel); padding: 10px; overflow-y: auto;
       display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;
@@ -84,17 +84,17 @@
     }
     .swatch.active { border-color: #fff; transform: scale(1.06); }
     .viewport-wrap { position: relative; flex: 1; min-width: 0; background: var(--bg-canvas); }
-    #viewport { width: 100%; height: 100%; display: block; }
+    #viewport { width: 100%; height: 100%; display: block; touch-action: none; }
     .hud-top {
       position: absolute; top: 10px; right: 10px; display: flex; gap: 4px;
-      background: rgba(22, 26, 34, 0.88); border: 1px solid var(--border);
-      border-radius: 8px; padding: 4px; backdrop-filter: blur(6px);
+      background: rgba(22, 26, 34, 0.84); border: 1px solid var(--border);
+      border-radius: 10px; padding: 4px; backdrop-filter: blur(10px);
     }
     .hud-bottom {
       position: absolute; bottom: 10px; left: 10px; pointer-events: none;
-      background: rgba(22, 26, 34, 0.88); border: 1px solid var(--border);
+      background: rgba(22, 26, 34, 0.82); border: 1px solid var(--border);
       border-radius: 8px; padding: 6px 10px; color: var(--muted);
-      font-family: Consolas, monospace; font-size: 11px;
+      font-family: Consolas, monospace; font-size: 11px; backdrop-filter: blur(8px);
     }
     .hierarchy-list { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
     .part-row { display: flex; align-items: center; gap: 3px; }
@@ -109,13 +109,120 @@
       display: flex; align-items: center; gap: 8px; padding: 7px 12px;
       background: var(--bg-panel); border-top: 1px solid var(--border); flex-shrink: 0;
     }
+
+    /* Mobile-only chrome hidden on desktop */
+    .mobile-topbar, .mobile-dock, .sheet-backdrop, .mobile-sheet-header, .mobile-only-card { display: none; }
+
+    /* ==================== MODERNIST MINIMAL MOBILE UI (<= 900px) ==================== */
+    @media (max-width: 900px) {
+      .topbar, .hud-top, .hud-bottom { display: none !important; }
+      .mobile-only-card { display: flex; }
+      .ai-bar { display: none; }
+      .ai-bar.mobile-open {
+        display: flex; position: fixed; left: 10px; right: 10px;
+        bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+        z-index: 45; border-radius: 14px; border: 1px solid rgba(255,255,255,0.12);
+        background: rgba(20, 24, 33, 0.94); backdrop-filter: blur(16px);
+        box-shadow: 0 12px 32px rgba(0,0,0,0.48); padding: 8px 10px;
+      }
+      .ai-bar.mobile-open #statusText { display: none; }
+      .ai-preview {
+        position: fixed; left: 10px; right: 10px;
+        bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+        z-index: 46; border-radius: 12px; border: 1px solid var(--accent);
+        box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+      }
+
+      /* Minimal floating top pill bar */
+      .mobile-topbar {
+        display: flex; align-items: center; justify-content: space-between;
+        position: fixed; top: calc(10px + env(safe-area-inset-top, 0px));
+        left: 10px; right: 10px; z-index: 30; pointer-events: none;
+      }
+      .m-pill {
+        display: flex; align-items: center; gap: 4px; pointer-events: auto;
+        background: rgba(22, 26, 34, 0.78); border: 1px solid rgba(255,255,255,0.09);
+        backdrop-filter: blur(14px); border-radius: 999px; padding: 4px 6px;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+      }
+      .m-icon-btn {
+        background: transparent; border: none; color: var(--text);
+        border-radius: 999px; padding: 6px 10px; font-size: 13px; font-weight: 600;
+      }
+      .m-icon-btn.active { background: var(--accent); color: #fff; }
+      .m-color-dot {
+        width: 22px; height: 22px; border-radius: 999px;
+        border: 2px solid #fff; padding: 0; margin: 0 3px;
+      }
+
+      /* Minimal floating bottom dock */
+      .mobile-dock {
+        display: flex; align-items: center; justify-content: space-around;
+        position: fixed; left: 10px; right: 10px;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        z-index: 35;
+        background: rgba(22, 26, 34, 0.84); border: 1px solid rgba(255,255,255,0.1);
+        backdrop-filter: blur(16px); border-radius: 18px; padding: 6px 8px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      }
+      .dock-btn {
+        display: flex; flex-direction: column; align-items: center; gap: 2px;
+        background: transparent; border: none; color: var(--muted);
+        padding: 5px 8px; border-radius: 12px; font-size: 15px; min-width: 42px;
+      }
+      .dock-btn span { font-size: 9px; font-weight: 600; letter-spacing: 0.2px; }
+      .dock-btn.active { background: rgba(59,130,246,0.22); color: #fff; }
+
+      /* Slide-up Glassmorphic Bottom Sheets for Left & Right Panels */
+      .sheet-backdrop {
+        display: none; position: fixed; inset: 0; z-index: 38;
+        background: rgba(5, 8, 14, 0.48); backdrop-filter: blur(2px);
+      }
+      .sheet-backdrop.open { display: block; }
+
+      .panel-left, .panel-right {
+        position: fixed; left: 0; right: 0; bottom: 0; width: 100% !important;
+        max-height: 70dvh; z-index: 40;
+        border: none; border-top: 1px solid rgba(255,255,255,0.12);
+        border-radius: 20px 20px 0 0;
+        background: rgba(20, 24, 33, 0.96); backdrop-filter: blur(18px);
+        padding: 8px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+        transform: translateY(105%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 0 -12px 36px rgba(0,0,0,0.55);
+      }
+      .panel-left.sheet-open, .panel-right.sheet-open { transform: translateY(0); }
+
+      .mobile-sheet-header {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 4px 2px 8px; margin-bottom: 4px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sheet-handle {
+        width: 36px; height: 4px; border-radius: 99px;
+        background: rgba(255,255,255,0.22); margin: 2px auto 6px;
+      }
+      .swatch { height: 32px; }
+    }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
   </style>
 </head>
 <body>
 
-  <!-- TOP HEADER -->
+  <!-- MOBILE FLOATING TOP BAR (<= 900px) -->
+  <div class="mobile-topbar">
+    <div class="m-pill">
+      <button id="mBtnUndo" class="m-icon-btn" title="Undo" disabled>↶</button>
+      <button id="mBtnRedo" class="m-icon-btn" title="Redo" disabled>↷</button>
+    </div>
+    <div class="m-pill">
+      <button id="mBtnTouchMode" class="m-icon-btn active" title="Toggle 1-finger Sculpt / Orbit">🧱 Sculpt</button>
+      <button id="mBtnFocus" class="m-icon-btn" title="Focus Model">◎</button>
+    </div>
+  </div>
+  <div id="sheetBackdrop" class="sheet-backdrop"></div>
+
+  <!-- TOP HEADER (Desktop) -->
   <header class="topbar">
     <div class="row">
       <span class="brand">VOXEL STUDIO</span>
@@ -143,7 +250,14 @@
   <main class="workspace">
 
     <!-- LEFT RAIL: VOXEL SCULPT TOOLS + BRUSH/MIRROR/SLICE + PALETTE -->
-    <aside class="panel panel-left">
+    <aside id="panelLeft" class="panel panel-left">
+      <div class="mobile-sheet-header" style="flex-direction:column; align-items:stretch;">
+        <div class="sheet-handle"></div>
+        <div class="row" style="justify-content:space-between;">
+          <span style="font-weight:700; font-size:13px;">Tools &amp; Palette</span>
+          <button class="m-icon-btn" data-close-sheet style="padding:4px 8px;">✕</button>
+        </div>
+      </div>
       <div class="card">
         <div class="label">VOXEL SCULPT TOOLS</div>
         <div class="grid-2">
@@ -209,7 +323,28 @@
     </section>
 
     <!-- RIGHT RAIL: SAMPLES + HIERARCHY + PARENT INSPECTOR + OPTIMIZATION STATS -->
-    <aside class="panel panel-right">
+    <aside id="panelRight" class="panel panel-right">
+      <div class="mobile-sheet-header" style="flex-direction:column; align-items:stretch;">
+        <div class="sheet-handle"></div>
+        <div class="row" style="justify-content:space-between;">
+          <span style="font-weight:700; font-size:13px;">Parts, Samples &amp; Export</span>
+          <button class="m-icon-btn" data-close-sheet style="padding:4px 8px;">✕</button>
+        </div>
+      </div>
+
+      <div class="card mobile-only-card">
+        <div class="label">FILE &amp; EXPORT</div>
+        <div class="grid-3">
+          <button id="mBtnNew">New 32³</button>
+          <button id="mBtnOpen">Open</button>
+          <button id="mBtnSave">Save</button>
+        </div>
+        <div class="grid-2">
+          <button id="mBtnExportObj">Export OBJ</button>
+          <button id="mBtnExportFbx" class="success">Export FBX</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="label">TEMPLATES &amp; SAMPLES</div>
         <div class="grid-3">
@@ -272,12 +407,25 @@
   </div>
 
   <!-- BOTTOM AI BAR -->
-  <footer class="ai-bar">
+  <footer id="aiBar" class="ai-bar">
     <span style="font-weight:700; color:var(--accent);">AI:</span>
     <input id="aiPrompt" type="text" value="Bir kamyon oluştur" style="flex:1; min-width:0;" placeholder="Örn: Bir kamyon oluştur | Kasayı kırmızıya boya | Tekerlekleri büyüt | Yeni far ekle" />
     <button id="btnAiSend" class="active">✦ Generate / Edit</button>
     <span id="statusText" style="color:var(--muted); max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Voxel Sculpt Ready</span>
   </footer>
+
+  <!-- MOBILE FLOATING BOTTOM DOCK (<= 900px) -->
+  <nav class="mobile-dock" aria-label="Mobile Tools">
+    <button class="dock-btn active" data-dock-tool="place">＋<span>Place</span></button>
+    <button class="dock-btn" data-dock-tool="erase">✕<span>Erase</span></button>
+    <button class="dock-btn" data-dock-tool="paint">✎<span>Paint</span></button>
+    <button id="mBtnPalette" class="dock-btn" title="Tools &amp; Palette">
+      <span id="mColorDot" class="m-color-dot" style="display:block; background:#D93025;"></span>
+      <span>Color</span>
+    </button>
+    <button id="mBtnParts" class="dock-btn">▤<span>Parts</span></button>
+    <button id="mBtnAi" class="dock-btn">✦<span>AI</span></button>
+  </nav>
 
 <script type="module">
 import * as THREE from 'three';
@@ -458,6 +606,8 @@ container.appendChild(renderer.domElement);
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true;
 orbit.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+let touchOrbitMode = false; // false = 1-finger Sculpt + 2-finger Zoom/Pan; true = 1-finger Orbit + 2-finger Zoom/Pan
+orbit.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
 orbit.target.set(16, 5, 16);
 
 const gizmo = new TransformControls(camera, renderer.domElement);
@@ -680,8 +830,19 @@ function floodFill(part, startKey, newMat) {
 
 let isSculpting = false, sculptBefore = null, lastKey = null;
 let isBoxDrag = false, boxStart = null, boxEnd = null, boxPartId = null;
+const activeTouchIds = new Set();
 
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') {
+    activeTouchIds.add(e.pointerId);
+    if (activeTouchIds.size > 1) {
+      // Multi-touch pinch/pan started: cancel any accidental 1-finger sculpt stroke
+      if (isSculpting && sculptBefore) { model = sculptBefore; sculptBefore = null; rebuildScene(); refreshHierarchy(); }
+      isSculpting = false; isBoxDrag = false; ghostGroup.clear();
+      return;
+    }
+    if (touchOrbitMode) return;
+  }
   if (e.button !== 0 || e.altKey || editMode === 'part') return;
   const pick = pickVoxel(e.clientX, e.clientY);
   if (!pick) return;
@@ -710,6 +871,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
 });
 
 renderer.domElement.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch' && (touchOrbitMode || activeTouchIds.size > 1)) { ghostGroup.clear(); return; }
   if (editMode === 'part') { ghostGroup.clear(); return; }
   const pick = pickVoxel(e.clientX, e.clientY);
   if (!pick) { ghostGroup.clear(); return; }
@@ -732,13 +894,15 @@ renderer.domElement.addEventListener('pointermove', e => {
     if (part && !part.locked) applyBrush(part, pick);
     return;
   }
+  if (e.pointerType === 'touch') return;
 
   const previewCells = (voxelTool === 'bucket' || voxelTool === 'pick') ? [cell] : expandBrush(...cell);
   const col = voxelTool === 'erase' ? '#ef4444' : (model.palette[activeMatId]?.color || '#3b82f6');
   showGhost(previewCells, col);
 });
 
-window.addEventListener('pointerup', e => {
+function finishPointer(e) {
+  if (e.pointerType === 'touch') activeTouchIds.delete(e.pointerId);
   if (isBoxDrag) {
     isBoxDrag = false; ghostGroup.clear();
     const part = getPart(boxPartId);
@@ -760,7 +924,9 @@ window.addEventListener('pointerup', e => {
     if (sculptBefore) { pushUndo(sculptBefore); sculptBefore = null; }
     lastKey = null;
   }
-});
+}
+window.addEventListener('pointerup', finishPointer);
+window.addEventListener('pointercancel', finishPointer);
 
 function applyBrush(part, pick) {
   const cell = voxelTool === 'place' ? pick.place : pick.inside;
@@ -904,8 +1070,11 @@ function exportFbx() {
 // ==================== UI REFRESH & BINDINGS ====================
 function setStatus(s) { document.getElementById('statusText').textContent = s; }
 function updateHistoryBtns() {
-  document.getElementById('btnUndo').disabled = !undoStack.length;
-  document.getElementById('btnRedo').disabled = !redoStack.length;
+  const noUndo = !undoStack.length, noRedo = !redoStack.length;
+  document.getElementById('btnUndo').disabled = noUndo;
+  document.getElementById('btnRedo').disabled = noRedo;
+  document.getElementById('mBtnUndo').disabled = noUndo;
+  document.getElementById('mBtnRedo').disabled = noRedo;
 }
 
 function refreshPalette() {
@@ -916,10 +1085,18 @@ function refreshPalette() {
     b.className = 'swatch' + (m.id === activeMatId ? ' active' : '');
     b.style.background = m.color;
     b.title = `${m.name} (${m.color})`;
-    b.onclick = () => { activeMatId = m.id; document.getElementById('activeChip').style.background = m.color; refreshPalette(); };
+    b.onclick = () => {
+      activeMatId = m.id;
+      document.getElementById('activeChip').style.background = m.color;
+      document.getElementById('mColorDot').style.background = m.color;
+      refreshPalette();
+    };
     el.appendChild(b);
   }
-  if (model.palette[activeMatId]) document.getElementById('activeChip').style.background = model.palette[activeMatId].color;
+  if (model.palette[activeMatId]) {
+    document.getElementById('activeChip').style.background = model.palette[activeMatId].color;
+    document.getElementById('mColorDot').style.background = model.palette[activeMatId].color;
+  }
 }
 
 function refreshHierarchy() {
@@ -983,7 +1160,53 @@ function setVoxelTool(t) {
   voxelTool = t;
   setMode('voxel');
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+  document.querySelectorAll('[data-dock-tool]').forEach(b => b.classList.toggle('active', b.dataset.dockTool === t));
 }
+
+// ==================== MOBILE SHEETS & TOUCH MODE ====================
+let activeMobileSheet = null;
+function openMobileSheet(which) {
+  const next = activeMobileSheet === which ? null : which;
+  activeMobileSheet = next;
+  document.getElementById('panelLeft').classList.toggle('sheet-open', next === 'left');
+  document.getElementById('panelRight').classList.toggle('sheet-open', next === 'right');
+  document.getElementById('aiBar').classList.toggle('mobile-open', next === 'ai');
+  document.getElementById('sheetBackdrop').classList.toggle('open', next === 'left' || next === 'right');
+  document.getElementById('mBtnPalette').classList.toggle('active', next === 'left');
+  document.getElementById('mBtnParts').classList.toggle('active', next === 'right');
+  document.getElementById('mBtnAi').classList.toggle('active', next === 'ai');
+  if (next === 'ai') setTimeout(() => document.getElementById('aiPrompt').focus(), 50);
+}
+
+function setTouchOrbitMode(isOrbit) {
+  touchOrbitMode = isOrbit;
+  orbit.touches = isOrbit
+    ? { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
+    : { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
+  const btn = document.getElementById('mBtnTouchMode');
+  btn.textContent = isOrbit ? '✋ Orbit' : '🧱 Sculpt';
+  btn.classList.toggle('active', !isOrbit);
+}
+
+document.getElementById('mBtnUndo').onclick = () => document.getElementById('btnUndo').click();
+document.getElementById('mBtnRedo').onclick = () => document.getElementById('btnRedo').click();
+document.getElementById('mBtnFocus').onclick = () => document.getElementById('btnFocus').click();
+document.getElementById('mBtnTouchMode').onclick = () => setTouchOrbitMode(!touchOrbitMode);
+document.getElementById('mBtnPalette').onclick = () => openMobileSheet('left');
+document.getElementById('mBtnParts').onclick = () => openMobileSheet('right');
+document.getElementById('mBtnAi').onclick = () => openMobileSheet('ai');
+document.getElementById('sheetBackdrop').onclick = () => openMobileSheet(null);
+document.querySelectorAll('[data-close-sheet]').forEach(b => b.onclick = () => openMobileSheet(null));
+document.querySelectorAll('[data-dock-tool]').forEach(b => b.onclick = () => {
+  setVoxelTool(b.dataset.dockTool);
+  setTouchOrbitMode(false);
+  openMobileSheet(null);
+});
+document.getElementById('mBtnNew').onclick = () => { document.getElementById('btnNew').click(); openMobileSheet(null); };
+document.getElementById('mBtnOpen').onclick = () => { document.getElementById('btnOpen').click(); openMobileSheet(null); };
+document.getElementById('mBtnSave').onclick = () => { document.getElementById('btnSave').click(); openMobileSheet(null); };
+document.getElementById('mBtnExportObj').onclick = () => { exportObj(); openMobileSheet(null); };
+document.getElementById('mBtnExportFbx').onclick = () => { exportFbx(); openMobileSheet(null); };
 
 // Event Listeners
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setVoxelTool(b.dataset.tool));
@@ -991,7 +1214,7 @@ document.querySelectorAll('[data-brush]').forEach(b => b.onclick = () => {
   brushSize = Number(b.dataset.brush);
   document.querySelectorAll('[data-brush]').forEach(x => x.classList.toggle('active', x === b));
 });
-document.querySelectorAll('[data-sample]').forEach(b => b.onclick = () => loadModel(createSample(b.dataset.sample)));
+document.querySelectorAll('[data-sample]').forEach(b => b.onclick = () => { loadModel(createSample(b.dataset.sample)); openMobileSheet(null); });
 document.querySelectorAll('[data-gizmo]').forEach(b => b.onclick = () => {
   setMode('part'); gizmo.setMode(b.dataset.gizmo);
   document.querySelectorAll('[data-gizmo]').forEach(x => x.classList.toggle('active', x === b));
