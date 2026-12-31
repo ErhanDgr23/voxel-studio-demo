@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voxel Studio — 3D Pixel Art &amp; AI Voxel Modeler</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #0f1218;
+      --bg-panel: #161a22;
+      --bg-card: #1d222d;
+      --bg-control: #242a37;
+      --border: #2b3242;
+      --text: #f0f4fa;
+      --muted: #8e99ad;
+      --accent: #3b82f6;
+      --warm: #e11d48;
+      --success: #16a34a;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--bg-canvas); color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 12px; user-select: none;
+    }
+    body { display: flex; flex-direction: column; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 12px; background: var(--bg-panel);
+      border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0;
+    }
+    .row { display: flex; align-items: center; gap: 4px; }
+    .brand {
+      background: var(--accent); color: #fff; font-weight: 700;
+      padding: 4px 10px; border-radius: 6px; letter-spacing: 0.4px; margin-right: 6px;
+    }
+    .div-v { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+    button {
+      background: var(--bg-control); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 5px 9px; font-size: 12px; cursor: pointer;
+      white-space: nowrap; transition: border-color .12s, opacity .12s;
+    }
+    button:hover { border-color: var(--accent); opacity: 0.92; }
+    button:disabled { opacity: 0.38; cursor: default; }
+    button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.warm { background: var(--warm); border-color: var(--warm); color: #fff; }
+    button.success { background: var(--success); border-color: var(--success); color: #fff; }
+    button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    input[type="text"], select {
+      background: var(--bg-canvas); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 5px 8px; font-size: 12px; outline: none;
+    }
+    input[type="text"]:focus, select:focus { border-color: var(--accent); }
+    .workspace { display: flex; flex: 1; min-height: 0; }
+    .panel {
+      background: var(--bg-panel); padding: 10px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;
+    }
+    .panel-left { width: 268px; border-right: 1px solid var(--border); }
+    .panel-right { width: 278px; border-left: 1px solid var(--border); }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.4px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .palette-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+    .swatch {
+      height: 24px; border-radius: 5px; border: 2px solid transparent; padding: 0;
+    }
+    .swatch.active { border-color: #fff; transform: scale(1.06); }
+    .viewport-wrap { position: relative; flex: 1; min-width: 0; background: var(--bg-canvas); }
+    #viewport { width: 100%; height: 100%; display: block; }
+    .hud-top {
+      position: absolute; top: 10px; right: 10px; display: flex; gap: 4px;
+      background: rgba(22, 26, 34, 0.88); border: 1px solid var(--border);
+      border-radius: 8px; padding: 4px; backdrop-filter: blur(6px);
+    }
+    .hud-bottom {
+      position: absolute; bottom: 10px; left: 10px; pointer-events: none;
+      background: rgba(22, 26, 34, 0.88); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; color: var(--muted);
+      font-family: Consolas, monospace; font-size: 11px;
+    }
+    .hierarchy-list { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+    .part-row { display: flex; align-items: center; gap: 3px; }
+    .part-btn { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; padding: 4px 7px; }
+    .mono { font-family: Consolas, monospace; font-size: 11px; line-height: 1.5; }
+    .stats-ok { color: #4ade80; }
+    .ai-preview {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px; background: #1a2438; border-top: 1px solid var(--accent); flex-shrink: 0;
+    }
+    .ai-bar {
+      display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+      background: var(--bg-panel); border-top: 1px solid var(--border); flex-shrink: 0;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="row">
+      <span class="brand">VOXEL STUDIO</span>
+      <button id="btnNew">New 32³</button>
+      <button id="btnOpen">Open .voxjson</button>
+      <input id="fileOpen" type="file" accept=".voxjson,.json" style="display:none" />
+      <button id="btnSave">Save .voxjson</button>
+      <div class="div-v"></div>
+      <button id="btnUndo" disabled>↶ Undo</button>
+      <button id="btnRedo" disabled>↷ Redo</button>
+      <div class="div-v"></div>
+      <button id="btnModeVoxel" class="active">🧱 Voxel Sculpt</button>
+      <button id="btnModePart">✥ Part Gizmo</button>
+    </div>
+    <div class="row">
+      <label class="row" style="color:var(--muted); margin-right:6px; cursor:pointer;">
+        <input id="chkMerge" type="checkbox" /> Merge Mesh
+      </label>
+      <button id="btnExportObj">Export OBJ+MTL</button>
+      <button id="btnExportFbx" class="success">Export FBX (Unity)</button>
+    </div>
+  </header>
+
+  <!-- WORKSPACE -->
+  <main class="workspace">
+
+    <!-- LEFT RAIL: VOXEL SCULPT TOOLS + BRUSH/MIRROR/SLICE + PALETTE -->
+    <aside class="panel panel-left">
+      <div class="card">
+        <div class="label">VOXEL SCULPT TOOLS</div>
+        <div class="grid-2">
+          <button id="tool-place" class="active" data-tool="place">＋ Place (B)</button>
+          <button id="tool-erase" data-tool="erase">✕ Erase (X)</button>
+          <button id="tool-paint" data-tool="paint">✎ Paint (G)</button>
+          <button id="tool-box" data-tool="box" title="Drag corner to corner. Shift = Box Erase">▢ Box Fill (L)</button>
+          <button id="tool-bucket" data-tool="bucket" title="3D Flood Fill connected same-color cubes">▣ Bucket (K)</button>
+          <button id="tool-pick" data-tool="pick" title="Pick color from any cube">◎ Picker (I)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">BRUSH &amp; SYMMETRY</div>
+        <div class="grid-3">
+          <button id="brush-1" class="active" data-brush="1">1×1</button>
+          <button id="brush-2" data-brush="2">2×2</button>
+          <button id="brush-3" data-brush="3">3×3</button>
+        </div>
+        <div class="grid-2">
+          <button id="btnMirrorX">⇔ Mirror X</button>
+          <button id="btnMirrorZ">⇕ Mirror Z</button>
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <span style="color:var(--muted);">Floor Layer Y:</span>
+          <div class="row">
+            <button id="btnSliceDown" style="padding:3px 9px;">−</button>
+            <span id="txtSliceY" class="mono" style="width:24px; text-align:center; font-weight:700;">0</span>
+            <button id="btnSliceUp" style="padding:3px 9px;">＋</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="label">COLOR PALETTE (24)</span>
+          <span id="activeChip" style="width:42px; height:16px; border-radius:4px; border:1px solid #fff; background:#D93025;"></span>
+        </div>
+        <div id="paletteGrid" class="palette-grid"></div>
+        <div class="row">
+          <input id="hexInput" type="text" value="#FF5722" class="mono" style="flex:1; min-width:0;" />
+          <button id="btnAddHex">+ Hex</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER: WEBGL 3D VIEWPORT -->
+    <section class="viewport-wrap">
+      <div id="viewport"></div>
+      <div class="hud-top">
+        <button data-view="front">Front</button>
+        <button data-view="back">Back</button>
+        <button data-view="left">Left</button>
+        <button data-view="right">Right</button>
+        <button data-view="top">Top</button>
+        <div class="div-v" style="height:18px;"></div>
+        <button id="btnGrid" class="active">Grid</button>
+        <button id="btnFocus">Focus (F)</button>
+      </div>
+      <div id="hudBottom" class="hud-bottom">
+        Voxel: -- | LMB: Place/Sculpt | RMB: Orbit | MMB: Pan | Wheel: Zoom
+      </div>
+    </section>
+
+    <!-- RIGHT RAIL: SAMPLES + HIERARCHY + PARENT INSPECTOR + OPTIMIZATION STATS -->
+    <aside class="panel panel-right">
+      <div class="card">
+        <div class="label">TEMPLATES &amp; SAMPLES</div>
+        <div class="grid-3">
+          <button data-sample="blank">Blank 32³</button>
+          <button data-sample="car">Car</button>
+          <button data-sample="truck">Truck</button>
+          <button data-sample="house">House</button>
+          <button data-sample="tree">Tree</button>
+          <button data-sample="robot">Robot</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="label">PARTS HIERARCHY</span>
+          <div class="row">
+            <button id="btnAddRoot" style="padding:3px 6px;">+ Root</button>
+            <button id="btnAddChild" class="active" style="padding:3px 6px;">+ Child</button>
+            <button id="btnDupPart" style="padding:3px 6px;">Dup</button>
+            <button id="btnDelPart" style="padding:3px 6px;">Del</button>
+          </div>
+        </div>
+        <div id="hierarchyList" class="hierarchy-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="label">PART INSPECTOR &amp; PARENT</div>
+        <div id="partSummary" class="mono" style="color:var(--muted);">No part selected</div>
+        <div class="row">
+          <input id="renameInput" type="text" style="flex:1; min-width:0;" />
+          <button id="btnRename">Rename</button>
+        </div>
+        <div class="row">
+          <span style="color:var(--muted);">Parent:</span>
+          <select id="parentSelect" style="flex:1; min-width:0;"></select>
+        </div>
+        <div class="grid-4">
+          <button id="gizmo-translate" data-gizmo="translate">Move (W)</button>
+          <button id="gizmo-rotate" data-gizmo="rotate">Rot (E)</button>
+          <button id="gizmo-scale" data-gizmo="scale">Scl (R)</button>
+          <button id="btnSpace">Global</button>
+        </div>
+        <button id="btnPaintPart">Paint Entire Selected Part</button>
+      </div>
+
+      <div class="card">
+        <div class="label">MESH OPTIMIZATION (UNITY / FBX)</div>
+        <div id="optStats" class="mono stats-ok">Calculating...</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- AI PREVIEW BANNER -->
+  <div id="aiPreview" class="ai-preview">
+    <div id="aiPreviewText"></div>
+    <div class="row">
+      <button id="btnAiApply" class="success">✓ Apply</button>
+      <button id="btnAiCancel" class="danger">✕ Cancel</button>
+    </div>
+  </div>
+
+  <!-- BOTTOM AI BAR -->
+  <footer class="ai-bar">
+    <span style="font-weight:700; color:var(--accent);">AI:</span>
+    <input id="aiPrompt" type="text" value="Bir kamyon oluştur" style="flex:1; min-width:0;" placeholder="Örn: Bir kamyon oluştur | Kasayı kırmızıya boya | Tekerlekleri büyüt | Yeni far ekle" />
+    <button id="btnAiSend" class="active">✦ Generate / Edit</button>
+    <span id="statusText" style="color:var(--muted); max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Voxel Sculpt Ready</span>
+  </footer>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+// ==================== PALETTE & MODEL STATE ====================
+function defaultPalette() {
+  return {
+    red:        { id:'red', name:'Racing Red', color:'#D93025' },
+    blue:       { id:'blue', name:'Cobalt Blue', color:'#1A73E8' },
+    green:      { id:'green', name:'Forest Green', color:'#2E9E4F' },
+    green_dark: { id:'green_dark', name:'Deep Canopy', color:'#1E6B36' },
+    green_light:{ id:'green_light', name:'Spring Leaf', color:'#5BB974' },
+    yellow:     { id:'yellow', name:'Signal Yellow', color:'#F9AB00' },
+    white:      { id:'white', name:'Studio White', color:'#F1F3F4' },
+    gray:       { id:'gray', name:'Brushed Steel', color:'#7F878E' },
+    chrome:     { id:'chrome', name:'Silver Rim', color:'#CFD8DC' },
+    black:      { id:'black', name:'Tire Rubber', color:'#222428' },
+    glass:      { id:'glass', name:'Tinted Glass', color:'#73B9D5', glass:true },
+    wood:       { id:'wood', name:'Oak Wood', color:'#9C663A' },
+    wood_dark:  { id:'wood_dark', name:'Walnut', color:'#6D4325' },
+    stone:      { id:'stone', name:'Stone', color:'#8E9296' },
+    orange:     { id:'orange', name:'Tangerine', color:'#FF7043' },
+    pink:       { id:'pink', name:'Coral Pink', color:'#EC407A' },
+    purple:     { id:'purple', name:'Purple', color:'#8E44AD' },
+    cyan:       { id:'cyan', name:'Sky Cyan', color:'#26C6DA' },
+    lime:       { id:'lime', name:'Lime', color:'#9CCC65' },
+    sand:       { id:'sand', name:'Sand', color:'#E5C99B' },
+    navy:       { id:'navy', name:'Navy', color:'#1E3A8A' },
+    gold:       { id:'gold', name:'Gold', color:'#EBB934' },
+    headlight:  { id:'headlight', name:'Headlight', color:'#FFF4C4' },
+    taillight:  { id:'taillight', name:'Taillight', color:'#EA4335' }
+  };
+}
+
+const k = (x,y,z) => `${x},${y},${z}`;
+const pk = s => s.split(',').map(Number);
+
+function fillBoxVoxels(voxels, x0,y0,z0, sx,sy,sz, mat, hollow=false) {
+  for (let x=0; x<sx; x++) for (let y=0; y<sy; y++) for (let z=0; z<sz; z++) {
+    if (hollow && x>0 && x<sx-1 && y>0 && y<sy-1 && z>0 && z<sz-1) continue;
+    voxels[k(x0+x, y0+y, z0+z)] = mat;
+  }
+}
+
+function fillCylX(voxels, x0, cy, cz, r, h, mat) {
+  const r2 = r*r;
+  for (let dx=0; dx<h; dx++) for (let dy=-Math.ceil(r); dy<=Math.ceil(r); dy++) for (let dz=-Math.ceil(r); dz<=Math.ceil(r); dz++) {
+    if (dy*dy + dz*dz <= r2 + 0.1) voxels[k(x0+dx, cy+dy, cz+dz)] = mat;
+  }
+}
+
+function mkPart(id, name, parentId, defaultMat, builder) {
+  const voxels = {};
+  if (builder) builder(voxels);
+  return { id, name, parentId: parentId || null, defaultMat, visible:true, locked:false, pos:[0,0,0], rot:[0,0,0], scale:[1,1,1], voxels };
+}
+
+function createSample(kind) {
+  const pal = defaultPalette();
+  const bounds = { x:32, y:32, z:32 };
+  if (kind === 'blank') {
+    return { name:'Voxel Canvas', bounds, palette:pal, parts:[mkPart('main','Main Body',null,'red')] };
+  }
+  if (kind === 'truck') {
+    return {
+      name:'Voxel Truck', bounds:{x:32,y:24,z:42}, palette:pal,
+      parts:[
+        mkPart('chassis','Chassis',null,'gray', v => fillBoxVoxels(v, 10,2,5, 12,2,28,'gray')),
+        mkPart('cab','Cab','chassis','blue', v => fillBoxVoxels(v, 10,4,6, 12,7,8,'blue')),
+        mkPart('windshield','Windshield','cab','glass', v => fillBoxVoxels(v, 11,7,5, 10,3,1,'glass')),
+        mkPart('cargo_bed','Cargo Bed','chassis','white', v => fillBoxVoxels(v, 9,4,15, 14,9,18,'white', true)),
+        mkPart('bumper','Front Bumper','chassis','chrome', v => fillBoxVoxels(v, 9,2,3, 14,2,2,'chrome')),
+        mkPart('headlight_l','Left Headlight','cab','headlight', v => fillBoxVoxels(v, 11,4,5, 2,2,1,'headlight')),
+        mkPart('headlight_r','Right Headlight','cab','headlight', v => fillBoxVoxels(v, 19,4,5, 2,2,1,'headlight')),
+        mkPart('exhaust_l','Left Exhaust','cab','chrome', v => fillBoxVoxels(v, 9,4,13, 1,9,1,'chrome')),
+        mkPart('exhaust_r','Right Exhaust','cab','chrome', v => fillBoxVoxels(v, 22,4,13, 1,9,1,'chrome')),
+        mkPart('wheel_fl','Front Left Wheel','chassis','black', v => fillCylX(v, 8,2,9, 2.2,2,'black')),
+        mkPart('wheel_fr','Front Right Wheel','chassis','black', v => fillCylX(v, 22,2,9, 2.2,2,'black')),
+        mkPart('wheel_rl','Rear Left Wheel','chassis','black', v => fillCylX(v, 8,2,27, 2.2,2,'black')),
+        mkPart('wheel_rr','Rear Right Wheel','chassis','black', v => fillCylX(v, 22,2,27, 2.2,2,'black'))
+      ]
+    };
+  }
+  if (kind === 'house') {
+    return {
+      name:'Voxel House', bounds, palette:pal,
+      parts:[
+        mkPart('foundation','Foundation',null,'stone', v => fillBoxVoxels(v, 7,0,8, 18,2,16,'stone')),
+        mkPart('walls','Walls','foundation','wood', v => fillBoxVoxels(v, 8,2,9, 16,9,14,'wood', true)),
+        mkPart('roof','Pitched Roof','walls','red', v => { fillBoxVoxels(v,7,11,8,18,2,16,'red'); fillBoxVoxels(v,9,13,10,14,2,12,'red'); fillBoxVoxels(v,11,15,12,10,2,8,'red'); }),
+        mkPart('door','Front Door','walls','wood_dark', v => fillBoxVoxels(v, 14,2,8, 4,6,1,'wood_dark')),
+        mkPart('window_l','Left Window','walls','glass', v => fillBoxVoxels(v, 10,6,8, 3,3,1,'glass')),
+        mkPart('window_r','Right Window','walls','glass', v => fillBoxVoxels(v, 19,6,8, 3,3,1,'glass')),
+        mkPart('chimney','Chimney','roof','stone', v => fillBoxVoxels(v, 19,13,16, 3,6,3,'stone'))
+      ]
+    };
+  }
+  if (kind === 'tree') {
+    return {
+      name:'Voxel Oak Tree', bounds, palette:pal,
+      parts:[
+        mkPart('roots','Roots & Soil',null,'wood_dark', v => { fillBoxVoxels(v,12,0,12,8,1,8,'stone'); fillBoxVoxels(v,14,1,13,4,1,6,'wood_dark'); }),
+        mkPart('trunk','Trunk','roots','wood', v => fillBoxVoxels(v, 14,1,14, 4,10,4,'wood')),
+        mkPart('canopy_dark','Lower Canopy','trunk','green_dark', v => fillBoxVoxels(v, 10,9,10, 12,4,12,'green_dark')),
+        mkPart('canopy_mid','Mid Canopy','trunk','green', v => fillBoxVoxels(v, 11,12,11, 10,4,10,'green')),
+        mkPart('canopy_top','Top Canopy','trunk','green_light', v => fillBoxVoxels(v, 13,15,13, 6,3,6,'green_light'))
+      ]
+    };
+  }
+  if (kind === 'robot') {
+    return {
+      name:'Sci-Fi Robot', bounds, palette:pal,
+      parts:[
+        mkPart('torso','Torso',null,'white', v => fillBoxVoxels(v, 12,10,13, 8,8,6,'white')),
+        mkPart('reactor','Reactor','torso','cyan', v => fillBoxVoxels(v, 15,13,12, 2,2,1,'cyan')),
+        mkPart('head','Head','torso','white', v => fillBoxVoxels(v, 13,18,13, 6,5,6,'white')),
+        mkPart('visor','Visor','head','cyan', v => fillBoxVoxels(v, 14,20,12, 4,2,1,'cyan')),
+        mkPart('arm_l','Left Arm','torso','white', v => fillBoxVoxels(v, 9,10,14, 3,8,3,'white')),
+        mkPart('arm_r','Right Arm','torso','white', v => fillBoxVoxels(v, 20,10,14, 3,8,3,'white')),
+        mkPart('leg_l','Left Leg','torso','gray', v => fillBoxVoxels(v, 12,2,14, 3,8,4,'gray')),
+        mkPart('leg_r','Right Leg','torso','gray', v => fillBoxVoxels(v, 17,2,14, 3,8,4,'gray')),
+        mkPart('foot_l','Left Foot','leg_l','black', v => fillBoxVoxels(v, 12,0,13, 3,2,5,'black')),
+        mkPart('foot_r','Right Foot','leg_r','black', v => fillBoxVoxels(v, 17,0,13, 3,2,5,'black'))
+      ]
+    };
+  }
+  // Default: Detailed Car
+  return {
+    name:'Voxel Car', bounds:{x:32,y:24,z:38}, palette:pal,
+    parts:[
+      mkPart('body','Body',null,'red', v => fillBoxVoxels(v, 10,2,6, 12,3,22,'red')),
+      mkPart('hood','Hood','body','red', v => fillBoxVoxels(v, 11,5,6, 10,1,6,'red')),
+      mkPart('cabin','Cabin','body','red', v => fillBoxVoxels(v, 11,5,12, 10,4,9,'red')),
+      mkPart('windshield','Windshield','cabin','glass', v => fillBoxVoxels(v, 12,6,11, 8,3,1,'glass')),
+      mkPart('rear_window','Rear Window','cabin','glass', v => fillBoxVoxels(v, 12,6,21, 8,3,1,'glass')),
+      mkPart('bumper_f','Front Bumper','body','gray', v => fillBoxVoxels(v, 10,1,4, 12,2,2,'gray')),
+      mkPart('bumper_r','Rear Bumper','body','gray', v => fillBoxVoxels(v, 10,1,28, 12,2,2,'gray')),
+      mkPart('headlight_l','Left Headlight','body','headlight', v => fillBoxVoxels(v, 11,3,5, 2,2,1,'headlight')),
+      mkPart('headlight_r','Right Headlight','body','headlight', v => fillBoxVoxels(v, 19,3,5, 2,2,1,'headlight')),
+      mkPart('mirror_l','Left Mirror','cabin','red', v => fillBoxVoxels(v, 9,6,13, 2,1,2,'red')),
+      mkPart('mirror_r','Right Mirror','cabin','red', v => fillBoxVoxels(v, 21,6,13, 2,1,2,'red')),
+      mkPart('wheel_fl','Front Left Wheel','body','black', v => fillCylX(v, 8,2,10, 2.0,2,'black')),
+      mkPart('wheel_fr','Front Right Wheel','body','black', v => fillCylX(v, 22,2,10, 2.0,2,'black')),
+      mkPart('wheel_rl','Rear Left Wheel','body','black', v => fillCylX(v, 8,2,23, 2.0,2,'black')),
+      mkPart('wheel_rr','Rear Right Wheel','body','black', v => fillCylX(v, 22,2,23, 2.0,2,'black'))
+    ]
+  };
+}
+
+let model = createSample('car');
+let selectedPartId = 'body';
+let activeMatId = 'red';
+let editMode = 'voxel'; // 'voxel' | 'part'
+let voxelTool = 'place'; // place | erase | paint | box | bucket | pick
+let brushSize = 1;
+let mirrorX = false;
+let mirrorZ = false;
+let sliceY = 0;
+let showGrid = true;
+let undoStack = [];
+let redoStack = [];
+let pendingAi = null;
+
+// ==================== THREE.JS SCENE SETUP ====================
+const container = document.getElementById('viewport');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1218);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+camera.position.set(36, 26, -24);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+container.appendChild(renderer.domElement);
+
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+orbit.target.set(16, 5, 16);
+
+const gizmo = new TransformControls(camera, renderer.domElement);
+gizmo.setSpace('world');
+scene.add(gizmo.getHelper());
+gizmo.addEventListener('dragging-changed', e => {
+  orbit.enabled = !e.value;
+  if (e.value) gizmoBefore = cloneModel();
+  else if (gizmoBefore) { syncTransformFromMesh(); pushUndo(gizmoBefore); gizmoBefore = null; updateInspector(); }
+});
+let gizmoBefore = null;
+
+// Lighting
+scene.add(new THREE.AmbientLight(0xdbe4f0, 0.75));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+keyLight.position.set(35, 55, -25);
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
+fillLight.position.set(-30, 20, 35);
+scene.add(fillLight);
+
+// Groups
+const guidesGroup = new THREE.Group();
+const modelGroup = new THREE.Group();
+const ghostGroup = new THREE.Group();
+scene.add(guidesGroup, modelGroup, ghostGroup);
+
+const partMeshes = new Map(); // partId -> THREE.Group (hierarchy node)
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+// ==================== HIDDEN-FACE CULLED PER-PART MESH BUILDER ====================
+const DIRS = [
+  { d:[ 1, 0, 0], n:[ 1, 0, 0], c:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]] },
+  { d:[-1, 0, 0], n:[-1, 0, 0], c:[[0,0,1],[0,1,1],[0,1,0],[0,0,0]] },
+  { d:[ 0, 1, 0], n:[ 0, 1, 0], c:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]] },
+  { d:[ 0,-1, 0], n:[ 0,-1, 0], c:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+  { d:[ 0, 0, 1], n:[ 0, 0, 1], c:[[1,0,1],[1,1,1],[0,1,1],[0,0,1]] },
+  { d:[ 0, 0,-1], n:[ 0, 0,-1], c:[[0,0,0],[0,1,0],[1,1,0],[1,0,0]] }
+];
+
+function buildPartGeometryData(part) {
+  const positions = [], normals = [], colors = [], indices = [], triMats = [];
+  const entries = Object.entries(part.voxels);
+  const tmpCol = new THREE.Color();
+
+  for (const [key, matId] of entries) {
+    const [x, y, z] = pk(key);
+    const mat = model.palette[matId] || { color:'#cccccc' };
+    tmpCol.set(mat.color);
+
+    for (const f of DIRS) {
+      // Hidden Face Culling: skip internal touching faces!
+      if (part.voxels[k(x+f.d[0], y+f.d[1], z+f.d[2])]) continue;
+
+      const base = positions.length / 3;
+      for (const corner of f.c) {
+        positions.push(x + corner[0], y + corner[1], z + corner[2]);
+        normals.push(f.n[0], f.n[1], f.n[2]);
+        colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+      }
+      indices.push(base, base+1, base+2, base, base+2, base+3);
+      triMats.push(matId, matId);
+    }
+  }
+  return { positions, normals, colors, indices, triMats };
+}
+
+function rebuildGuides() {
+  guidesGroup.clear();
+  const bx = model.bounds.x, bz = model.bounds.z;
+  if (showGrid) {
+    const grid = new THREE.GridHelper(Math.max(bx, bz), Math.max(bx, bz), 0x4b5563, 0x262d3d);
+    grid.position.set(bx/2, sliceY - 0.01, bz/2);
+    guidesGroup.add(grid);
+  }
+  if (mirrorX) {
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(bx/2, sliceY+0.03, 0), new THREE.Vector3(bx/2, sliceY+0.03, bz)]);
+    guidesGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color:0xf43f5e })));
+  }
+  if (mirrorZ) {
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, sliceY+0.03, bz/2), new THREE.Vector3(bx, sliceY+0.03, bz/2)]);
+    guidesGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color:0x3b82f6 })));
+  }
+  guidesGroup.add(new THREE.AxesHelper(6));
+}
+
+function rebuildScene() {
+  gizmo.detach();
+  modelGroup.clear();
+  partMeshes.clear();
+
+  for (const part of model.parts) {
+    const grp = new THREE.Group();
+    grp.userData.partId = part.id;
+    grp.position.set(...part.pos);
+    grp.rotation.set(THREE.MathUtils.degToRad(part.rot[0]), THREE.MathUtils.degToRad(part.rot[1]), THREE.MathUtils.degToRad(part.rot[2]));
+    grp.scale.set(...part.scale);
+    grp.visible = part.visible;
+
+    const data = buildPartGeometryData(part);
+    if (data.positions.length > 0) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(data.colors, 3));
+      geo.setIndex(data.indices);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.55, metalness:0.1 }));
+      mesh.userData.partId = part.id;
+      grp.add(mesh);
+    }
+    partMeshes.set(part.id, grp);
+  }
+
+  for (const part of model.parts) {
+    const grp = partMeshes.get(part.id);
+    if (part.parentId && partMeshes.has(part.parentId)) partMeshes.get(part.parentId).add(grp);
+    else modelGroup.add(grp);
+  }
+
+  attachGizmoIfNeeded();
+  updateOptimizationStats();
+}
+
+function attachGizmoIfNeeded() {
+  if (editMode === 'part' && selectedPartId && partMeshes.has(selectedPartId)) {
+    gizmo.attach(partMeshes.get(selectedPartId));
+  } else {
+    gizmo.detach();
+  }
+}
+
+function syncTransformFromMesh() {
+  const part = getPart(selectedPartId);
+  const grp = partMeshes.get(selectedPartId);
+  if (!part || !grp) return;
+  part.pos = [grp.position.x, grp.position.y, grp.position.z];
+  part.rot = [THREE.MathUtils.radToDeg(grp.rotation.x), THREE.MathUtils.radToDeg(grp.rotation.y), THREE.MathUtils.radToDeg(grp.rotation.z)];
+  part.scale = [Math.max(0.05, grp.scale.x), Math.max(0.05, grp.scale.y), Math.max(0.05, grp.scale.z)];
+}
+
+// ==================== VOXEL SCULPTING ENGINE ====================
+function getPart(id) { return model.parts.find(p => p.id === id); }
+function cloneModel() { return JSON.parse(JSON.stringify(model)); }
+function pushUndo(before) { undoStack.push(before); if (undoStack.length > 80) undoStack.shift(); redoStack = []; updateHistoryBtns(); }
+
+function expandBrush(cx, cy, cz) {
+  const out = new Map();
+  const minOff = -Math.floor((brushSize - 1) / 2);
+  const maxOff = minOff + brushSize - 1;
+  const add = (x,y,z) => {
+    if (x>=0 && x<model.bounds.x && y>=0 && y<model.bounds.y && z>=0 && z<model.bounds.z) out.set(k(x,y,z), [x,y,z]);
+  };
+  for (let dx=minOff; dx<=maxOff; dx++) for (let dy=minOff; dy<=maxOff; dy++) for (let dz=minOff; dz<=maxOff; dz++) {
+    const x=cx+dx, y=cy+dy, z=cz+dz;
+    const mx = model.bounds.x - 1 - x, mz = model.bounds.z - 1 - z;
+    add(x,y,z);
+    if (mirrorX) add(mx,y,z);
+    if (mirrorZ) add(x,y,mz);
+    if (mirrorX && mirrorZ) add(mx,y,mz);
+  }
+  return Array.from(out.values());
+}
+
+function pickVoxel(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+
+  const hits = raycaster.intersectObjects(modelGroup.children, true);
+  if (hits.length > 0) {
+    const h = hits[0];
+    const partId = h.object.userData.partId || selectedPartId;
+    const localPt = h.object.worldToLocal(h.point.clone());
+    const n = h.face.normal;
+    const inside = [Math.floor(localPt.x - n.x*0.15), Math.floor(localPt.y - n.y*0.15), Math.floor(localPt.z - n.z*0.15)];
+    const outside = [Math.floor(localPt.x + n.x*0.15), Math.floor(localPt.y + n.y*0.15), Math.floor(localPt.z + n.z*0.15)];
+    return { hitMesh:true, partId, inside, place:outside };
+  }
+
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -sliceY);
+  const pt = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(plane, pt)) {
+    const cell = [Math.floor(pt.x), sliceY, Math.floor(pt.z)];
+    if (cell[0]>=0 && cell[0]<model.bounds.x && cell[2]>=0 && cell[2]<model.bounds.z) {
+      return { hitMesh:false, partId:selectedPartId, inside:cell, place:cell };
+    }
+  }
+  return null;
+}
+
+const ghostGeo = new THREE.BoxGeometry(1.03, 1.03, 1.03);
+function showGhost(cells, colorHex) {
+  ghostGroup.clear();
+  const mat = new THREE.MeshBasicMaterial({ color:colorHex, transparent:true, opacity:0.48, depthWrite:false });
+  for (const [x,y,z] of cells.slice(0, 64)) {
+    const m = new THREE.Mesh(ghostGeo, mat);
+    m.position.set(x+0.5, y+0.5, z+0.5);
+    ghostGroup.add(m);
+  }
+}
+
+function floodFill(part, startKey, newMat) {
+  const target = part.voxels[startKey];
+  if (!target || target === newMat) return 0;
+  const q = [pk(startKey)], seen = new Set([startKey]);
+  let count = 0;
+  while (q.length) {
+    const [x,y,z] = q.shift();
+    part.voxels[k(x,y,z)] = newMat;
+    count++;
+    for (const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) {
+      const nk = k(x+dx, y+dy, z+dz);
+      if (!seen.has(nk) && part.voxels[nk] === target) { seen.add(nk); q.push([x+dx, y+dy, z+dz]); }
+    }
+  }
+  return count;
+}
+
+let isSculpting = false, sculptBefore = null, lastKey = null;
+let isBoxDrag = false, boxStart = null, boxEnd = null, boxPartId = null;
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || e.altKey || editMode === 'part') return;
+  const pick = pickVoxel(e.clientX, e.clientY);
+  if (!pick) return;
+  const part = getPart(pick.partId) || getPart(selectedPartId);
+  if (!part || part.locked) return;
+
+  if (voxelTool === 'pick') {
+    const m = part.voxels[k(...pick.inside)];
+    if (m) { activeMatId = m; refreshPalette(); setStatus(`Picked color '${m}'`); }
+    return;
+  }
+  if (voxelTool === 'bucket') {
+    if (!pick.hitMesh) return;
+    const before = cloneModel();
+    const n = floodFill(part, k(...pick.inside), activeMatId);
+    if (n > 0) { pushUndo(before); rebuildScene(); refreshHierarchy(); setStatus(`Flood filled ${n} cubes`); }
+    return;
+  }
+  if (voxelTool === 'box') {
+    isBoxDrag = true; boxPartId = part.id; boxStart = pick.place; boxEnd = pick.place;
+    return;
+  }
+
+  isSculpting = true; sculptBefore = cloneModel(); lastKey = null;
+  applyBrush(part, pick);
+});
+
+renderer.domElement.addEventListener('pointermove', e => {
+  if (editMode === 'part') { ghostGroup.clear(); return; }
+  const pick = pickVoxel(e.clientX, e.clientY);
+  if (!pick) { ghostGroup.clear(); return; }
+
+  const cell = (voxelTool === 'place' || voxelTool === 'box') ? pick.place : pick.inside;
+  document.getElementById('hudBottom').textContent =
+    `Voxel: (${cell.join(', ')}) | Tool: ${voxelTool.toUpperCase()} | Mirror: ${(mirrorX?'X':'')+(mirrorZ?'Z':'')||'Off'} | Total Cubes: ${getTotalCubes()}`;
+
+  if (isBoxDrag) {
+    boxEnd = pick.place;
+    const cells = [];
+    for (let x=Math.min(boxStart[0],boxEnd[0]); x<=Math.max(boxStart[0],boxEnd[0]); x++)
+      for (let y=Math.min(boxStart[1],boxEnd[1]); y<=Math.max(boxStart[1],boxEnd[1]); y++)
+        for (let z=Math.min(boxStart[2],boxEnd[2]); z<=Math.max(boxStart[2],boxEnd[2]); z++) cells.push([x,y,z]);
+    showGhost(cells, e.shiftKey ? '#ef4444' : (model.palette[activeMatId]?.color || '#3b82f6'));
+    return;
+  }
+  if (isSculpting) {
+    const part = getPart(pick.partId) || getPart(selectedPartId);
+    if (part && !part.locked) applyBrush(part, pick);
+    return;
+  }
+
+  const previewCells = (voxelTool === 'bucket' || voxelTool === 'pick') ? [cell] : expandBrush(...cell);
+  const col = voxelTool === 'erase' ? '#ef4444' : (model.palette[activeMatId]?.color || '#3b82f6');
+  showGhost(previewCells, col);
+});
+
+window.addEventListener('pointerup', e => {
+  if (isBoxDrag) {
+    isBoxDrag = false; ghostGroup.clear();
+    const part = getPart(boxPartId);
+    if (part && !part.locked) {
+      const before = cloneModel();
+      for (let x=Math.min(boxStart[0],boxEnd[0]); x<=Math.max(boxStart[0],boxEnd[0]); x++)
+        for (let y=Math.min(boxStart[1],boxEnd[1]); y<=Math.max(boxStart[1],boxEnd[1]); y++)
+          for (let z=Math.min(boxStart[2],boxEnd[2]); z<=Math.max(boxStart[2],boxEnd[2]); z++) {
+            for (const [cx,cy,cz] of expandBrush(x,y,z)) {
+              if (e.shiftKey) delete part.voxels[k(cx,cy,cz)];
+              else part.voxels[k(cx,cy,cz)] = activeMatId;
+            }
+          }
+      pushUndo(before); rebuildScene(); refreshHierarchy();
+    }
+  }
+  if (isSculpting) {
+    isSculpting = false;
+    if (sculptBefore) { pushUndo(sculptBefore); sculptBefore = null; }
+    lastKey = null;
+  }
+});
+
+function applyBrush(part, pick) {
+  const cell = voxelTool === 'place' ? pick.place : pick.inside;
+  const ck = k(...cell);
+  if (lastKey === ck) return;
+  lastKey = ck;
+  let changed = false;
+  for (const [x,y,z] of expandBrush(...cell)) {
+    const key = k(x,y,z);
+    if (voxelTool === 'place') { part.voxels[key] = activeMatId; changed = true; }
+    else if (voxelTool === 'erase' && part.voxels[key]) { delete part.voxels[key]; changed = true; }
+    else if (voxelTool === 'paint' && part.voxels[key]) { part.voxels[key] = activeMatId; changed = true; }
+  }
+  if (changed) { rebuildScene(); refreshHierarchy(); }
+}
+
+// ==================== OPTIMIZATION STATS & REAL OBJ / FBX EXPORT ====================
+function getTotalCubes() { return model.parts.reduce((s,p) => s + Object.keys(p.voxels).length, 0); }
+
+function updateOptimizationStats() {
+  let cubes = 0, optTris = 0, nonEmpty = 0;
+  for (const p of model.parts) {
+    if (!p.visible) continue;
+    const c = Object.keys(p.voxels).length;
+    if (!c) continue;
+    nonEmpty++; cubes += c;
+    optTris += buildPartGeometryData(p).indices.length / 3;
+  }
+  const naive = cubes * 12;
+  const pct = naive > 0 ? ((1 - optTris / naive) * 100).toFixed(1) : '0.0';
+  document.getElementById('optStats').innerHTML =
+    `Export Objects: <b>${nonEmpty}</b> meshes (not ${cubes.toLocaleString()} cubes)<br>` +
+    `Triangles: ${naive.toLocaleString()} → <b>${optTris.toLocaleString()}</b> (-${pct}%)<br>` +
+    `Hidden Face Culling + Per-Part Mesh Active`;
+}
+
+function downloadText(filename, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type:'text/plain' }));
+  a.download = filename; a.click();
+}
+
+function safeName(s) { return (s||'Part').replace(/[^a-zA-Z0-9_]/g, '_'); }
+
+function exportObj() {
+  const merge = document.getElementById('chkMerge').checked;
+  const base = safeName(model.name);
+  let mtl = '# Voxel Studio MTL\n';
+  for (const m of Object.values(model.palette)) {
+    const c = new THREE.Color(m.color);
+    mtl += `newmtl ${safeName(m.id)}\nKd ${c.r.toFixed(4)} ${c.g.toFixed(4)} ${c.b.toFixed(4)}\nd ${m.glass?0.72:1.0}\nillum 2\n\n`;
+  }
+  let obj = `# Voxel Studio OBJ Export\nmtllib ${base}.mtl\n`;
+  if (merge) obj += `o ${base}\n`;
+  let vOff = 1;
+  for (const p of model.parts) {
+    if (!p.visible || !Object.keys(p.voxels).length) continue;
+    const d = buildPartGeometryData(p);
+    if (!merge) obj += `o ${safeName(p.name)}\n`;
+    for (let i=0; i<d.positions.length; i+=3)
+      obj += `v ${(d.positions[i]+p.pos[0]).toFixed(4)} ${(d.positions[i+1]+p.pos[1]).toFixed(4)} ${(d.positions[i+2]+p.pos[2]).toFixed(4)}\n`;
+    let curMat = null;
+    for (let t=0; t<d.indices.length; t+=3) {
+      const mat = safeName(d.triMats[t/3]);
+      if (mat !== curMat) { obj += `usemtl ${mat}\n`; curMat = mat; }
+      obj += `f ${d.indices[t]+vOff} ${d.indices[t+1]+vOff} ${d.indices[t+2]+vOff}\n`;
+    }
+    vOff += d.positions.length / 3;
+  }
+  downloadText(`${base}.mtl`, mtl);
+  downloadText(`${base}.obj`, obj);
+  setStatus(`Exported ${base}.obj + .mtl (hidden faces culled)`);
+}
+
+function exportFbx() {
+  const merge = document.getElementById('chkMerge').checked;
+  const base = safeName(model.name);
+  let nextId = 100000;
+  const mats = Object.values(model.palette).map(m => ({ id: nextId++, m, name: safeName(m.id) }));
+  const matIdx = new Map(mats.map((x,i) => [x.m.id, i]));
+  const recs = [];
+  const partMap = new Map();
+
+  const visibleParts = model.parts.filter(p => p.visible && Object.keys(p.voxels).length > 0);
+  if (merge) {
+    const merged = { positions:[], normals:[], indices:[], triMats:[] };
+    for (const p of visibleParts) {
+      const d = buildPartGeometryData(p);
+      const off = merged.positions.length / 3;
+      for (let i=0; i<d.positions.length; i+=3) {
+        merged.positions.push(d.positions[i]+p.pos[0], d.positions[i+1]+p.pos[1], d.positions[i+2]+p.pos[2]);
+        merged.normals.push(d.normals[i], d.normals[i+1], d.normals[i+2]);
+      }
+      d.indices.forEach(idx => merged.indices.push(idx + off));
+      d.triMats.forEach(m => merged.triMats.push(m));
+    }
+    recs.push({ geoId:nextId++, modId:nextId++, name:base, parentId:null, pos:[0,0,0], rot:[0,0,0], scale:[1,1,1], d:merged });
+  } else {
+    for (const p of visibleParts) {
+      const rec = { geoId:nextId++, modId:nextId++, partId:p.id, parentId:p.parentId, name:safeName(p.name), pos:p.pos, rot:p.rot, scale:p.scale, d:buildPartGeometryData(p) };
+      recs.push(rec);
+      partMap.set(p.id, rec.modId);
+    }
+  }
+
+  let fbx = `; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n\tCreator: "Voxel Studio"\n}\n`;
+  fbx += `Definitions:  {\n\tVersion: 100\n\tCount: ${1 + recs.length*2 + mats.length}\n\tObjectType: "GlobalSettings" { Count: 1 }\n\tObjectType: "Geometry" { Count: ${recs.length} }\n\tObjectType: "Model" { Count: ${recs.length} }\n\tObjectType: "Material" { Count: ${mats.length} }\n}\nObjects:  {\n`;
+  for (const r of recs) {
+    const triCount = r.d.indices.length / 3;
+    const pvi = [];
+    for (let i=0; i<r.d.indices.length; i+=3) pvi.push(r.d.indices[i], r.d.indices[i+1], ~r.d.indices[i+2]);
+    const matArr = r.d.triMats.map(m => matIdx.get(m) ?? 0);
+    fbx += `\tGeometry: ${r.geoId}, "Geometry::${r.name}_Mesh", "Mesh" {\n`;
+    fbx += `\t\tVertices: *${r.d.positions.length} { a: ${r.d.positions.map(v=>v.toFixed(3)).join(',')} }\n`;
+    fbx += `\t\tPolygonVertexIndex: *${pvi.length} { a: ${pvi.join(',')} }\n`;
+    fbx += `\t\tLayerElementNormal: 0 { Version: 101 Name: "" MappingInformationType: "ByVertice" ReferenceInformationType: "Direct" Normals: *${r.d.normals.length} { a: ${r.d.normals.join(',')} } }\n`;
+    fbx += `\t\tLayerElementMaterial: 0 { Version: 101 Name: "" MappingInformationType: "ByPolygon" ReferenceInformationType: "IndexToDirect" Materials: *${matArr.length} { a: ${matArr.join(',')} } }\n`;
+    fbx += `\t\tLayer: 0 { Version: 100 LayerElement: { Type: "LayerElementNormal", TypedIndex: 0 } LayerElement: { Type: "LayerElementMaterial", TypedIndex: 0 } }\n\t}\n`;
+  }
+  for (const r of recs) {
+    fbx += `\tModel: ${r.modId}, "Model::${r.name}", "Mesh" {\n\t\tVersion: 232\n\t\tProperties70: {\n`;
+    fbx += `\t\t\tP: "Lcl Translation", "Lcl Translation", "", "A",${r.pos.join(',')}\n`;
+    fbx += `\t\t\tP: "Lcl Rotation", "Lcl Rotation", "", "A",${r.rot.join(',')}\n`;
+    fbx += `\t\t\tP: "Lcl Scaling", "Lcl Scaling", "", "A",${r.scale.join(',')}\n\t\t}\n\t\tShading: T\n\t}\n`;
+  }
+  for (const mt of mats) {
+    const c = new THREE.Color(mt.m.color);
+    fbx += `\tMaterial: ${mt.id}, "Material::${mt.name}", "" {\n\t\tVersion: 102\n\t\tShadingModel: "phong"\n\t\tProperties70: {\n\t\t\tP: "DiffuseColor", "Color", "", "A",${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)}\n\t\t}\n\t}\n`;
+  }
+  fbx += `}\nConnections:  {\n`;
+  for (const r of recs) {
+    const parentFbx = (!merge && r.parentId && partMap.has(r.parentId)) ? partMap.get(r.parentId) : 0;
+    fbx += `\tC: "OO",${r.modId},${parentFbx}\n\tC: "OO",${r.geoId},${r.modId}\n`;
+    for (const mt of mats) fbx += `\tC: "OO",${mt.id},${r.modId}\n`;
+  }
+  fbx += `}\n`;
+  downloadText(`${base}.fbx`, fbx);
+  setStatus(`Exported ${base}.fbx (${recs.length} hierarchical optimized meshes — Unity ready!)`);
+}
+
+// ==================== UI REFRESH & BINDINGS ====================
+function setStatus(s) { document.getElementById('statusText').textContent = s; }
+function updateHistoryBtns() {
+  document.getElementById('btnUndo').disabled = !undoStack.length;
+  document.getElementById('btnRedo').disabled = !redoStack.length;
+}
+
+function refreshPalette() {
+  const el = document.getElementById('paletteGrid');
+  el.innerHTML = '';
+  for (const m of Object.values(model.palette)) {
+    const b = document.createElement('button');
+    b.className = 'swatch' + (m.id === activeMatId ? ' active' : '');
+    b.style.background = m.color;
+    b.title = `${m.name} (${m.color})`;
+    b.onclick = () => { activeMatId = m.id; document.getElementById('activeChip').style.background = m.color; refreshPalette(); };
+    el.appendChild(b);
+  }
+  if (model.palette[activeMatId]) document.getElementById('activeChip').style.background = model.palette[activeMatId].color;
+}
+
+function refreshHierarchy() {
+  const el = document.getElementById('hierarchyList');
+  el.innerHTML = '';
+  const drawNode = (p, depth) => {
+    const row = document.createElement('div');
+    row.className = 'part-row';
+    row.style.paddingLeft = (depth * 10) + 'px';
+    const b = document.createElement('button');
+    b.className = 'part-btn' + (p.id === selectedPartId ? ' active' : '');
+    b.textContent = `${p.name} (${Object.keys(p.voxels).length})`;
+    b.onclick = () => { selectedPartId = p.id; refreshHierarchy(); updateInspector(); attachGizmoIfNeeded(); };
+    const v = document.createElement('button');
+    v.textContent = p.visible ? '👁' : '—'; v.style.padding = '3px 6px';
+    v.onclick = () => { p.visible = !p.visible; rebuildScene(); refreshHierarchy(); };
+    const l = document.createElement('button');
+    l.textContent = p.locked ? '🔒' : '○'; l.style.padding = '3px 6px';
+    l.onclick = () => { p.locked = !p.locked; refreshHierarchy(); };
+    row.append(b, v, l); el.appendChild(row);
+    for (const c of model.parts.filter(x => x.parentId === p.id)) drawNode(c, depth+1);
+  };
+  for (const r of model.parts.filter(p => !p.parentId || !getPart(p.parentId))) drawNode(r, 0);
+}
+
+function isDescendant(candidateId, ancestorId) {
+  let cur = getPart(candidateId);
+  while (cur) {
+    if (cur.id === ancestorId) return true;
+    cur = cur.parentId ? getPart(cur.parentId) : null;
+  }
+  return false;
+}
+
+function updateInspector() {
+  const p = getPart(selectedPartId);
+  if (!p) { document.getElementById('partSummary').textContent = 'No part selected'; return; }
+  document.getElementById('partSummary').textContent = `${p.name} [${p.id}] | Cubes: ${Object.keys(p.voxels).length}`;
+  document.getElementById('renameInput').value = p.name;
+
+  const sel = document.getElementById('parentSelect');
+  sel.innerHTML = '<option value="">(Root — No Parent)</option>';
+  for (const cand of model.parts) {
+    if (cand.id === p.id || isDescendant(cand.id, p.id)) continue;
+    const opt = document.createElement('option');
+    opt.value = cand.id; opt.textContent = `${cand.name} [${cand.id}]`;
+    if (cand.id === p.parentId) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function setMode(m) {
+  editMode = m;
+  document.getElementById('btnModeVoxel').classList.toggle('active', m === 'voxel');
+  document.getElementById('btnModePart').classList.toggle('active', m === 'part');
+  if (m === 'part') ghostGroup.clear();
+  attachGizmoIfNeeded();
+}
+
+function setVoxelTool(t) {
+  voxelTool = t;
+  setMode('voxel');
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t));
+}
+
+// Event Listeners
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setVoxelTool(b.dataset.tool));
+document.querySelectorAll('[data-brush]').forEach(b => b.onclick = () => {
+  brushSize = Number(b.dataset.brush);
+  document.querySelectorAll('[data-brush]').forEach(x => x.classList.toggle('active', x === b));
+});
+document.querySelectorAll('[data-sample]').forEach(b => b.onclick = () => loadModel(createSample(b.dataset.sample)));
+document.querySelectorAll('[data-gizmo]').forEach(b => b.onclick = () => {
+  setMode('part'); gizmo.setMode(b.dataset.gizmo);
+  document.querySelectorAll('[data-gizmo]').forEach(x => x.classList.toggle('active', x === b));
+});
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+  const t = orbit.target, d = 40;
+  const map = { front:[0,0,-d], back:[0,0,d], left:[-d,0,0], right:[d,0,0], top:[0,d,0.1] };
+  const off = map[b.dataset.view];
+  camera.position.set(t.x+off[0], t.y+off[1], t.z+off[2]); orbit.update();
+});
+
+document.getElementById('btnModeVoxel').onclick = () => setMode('voxel');
+document.getElementById('btnModePart').onclick = () => { setMode('part'); gizmo.setMode('translate'); };
+document.getElementById('btnNew').onclick = () => loadModel(createSample('blank'));
+document.getElementById('btnMirrorX').onclick = e => { mirrorX = !mirrorX; e.target.classList.toggle('warm', mirrorX); rebuildGuides(); };
+document.getElementById('btnMirrorZ').onclick = e => { mirrorZ = !mirrorZ; e.target.classList.toggle('active', mirrorZ); rebuildGuides(); };
+document.getElementById('btnSliceUp').onclick = () => { sliceY = Math.min(model.bounds.y-1, sliceY+1); document.getElementById('txtSliceY').textContent = sliceY; rebuildGuides(); };
+document.getElementById('btnSliceDown').onclick = () => { sliceY = Math.max(0, sliceY-1); document.getElementById('txtSliceY').textContent = sliceY; rebuildGuides(); };
+document.getElementById('btnGrid').onclick = e => { showGrid = !showGrid; e.target.classList.toggle('active', showGrid); rebuildGuides(); };
+document.getElementById('btnFocus').onclick = () => { orbit.target.set(model.bounds.x/2, 5, model.bounds.z/2); camera.position.set(model.bounds.x+10, 24, -18); orbit.update(); };
+document.getElementById('btnSpace').onclick = e => { const s = gizmo.space === 'world' ? 'local' : 'world'; gizmo.setSpace(s); e.target.textContent = s === 'world' ? 'Global' : 'Local'; };
+document.getElementById('btnUndo').onclick = () => { if (!undoStack.length) return; redoStack.push(cloneModel()); model = undoStack.pop(); fullRefresh(); };
+document.getElementById('btnRedo').onclick = () => { if (!redoStack.length) return; undoStack.push(cloneModel()); model = redoStack.pop(); fullRefresh(); };
+
+document.getElementById('btnAddRoot').onclick = () => {
+  const before = cloneModel();
+  const p = mkPart('part_' + (model.parts.length+1), 'Part ' + (model.parts.length+1), null, activeMatId);
+  model.parts.push(p); selectedPartId = p.id; pushUndo(before); fullRefresh();
+};
+document.getElementById('btnAddChild').onclick = () => {
+  const before = cloneModel();
+  const p = mkPart('sub_' + (model.parts.length+1), 'SubPart ' + (model.parts.length+1), selectedPartId, activeMatId);
+  model.parts.push(p); selectedPartId = p.id; pushUndo(before); fullRefresh();
+  setStatus(`Added child '${p.name}' under parent '${p.parentId}'`);
+};
+document.getElementById('btnDupPart').onclick = () => {
+  const src = getPart(selectedPartId); if (!src) return;
+  const before = cloneModel();
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = src.id + '_copy_' + model.parts.length; copy.name = src.name + ' Copy'; copy.pos[0] += 3;
+  model.parts.push(copy); selectedPartId = copy.id; pushUndo(before); fullRefresh();
+};
+document.getElementById('btnDelPart').onclick = () => {
+  if (!selectedPartId || model.parts.length <= 1) return;
+  const before = cloneModel();
+  model.parts = model.parts.filter(p => p.id !== selectedPartId && !isDescendant(p.id, selectedPartId));
+  selectedPartId = model.parts[0]?.id || null; pushUndo(before); fullRefresh();
+};
+document.getElementById('btnRename').onclick = () => {
+  const p = getPart(selectedPartId), v = document.getElementById('renameInput').value.trim();
+  if (!p || !v) return;
+  const before = cloneModel(); p.name = v; pushUndo(before); refreshHierarchy(); updateInspector();
+};
+document.getElementById('parentSelect').onchange = e => {
+  const p = getPart(selectedPartId); if (!p) return;
+  const before = cloneModel(); p.parentId = e.target.value || null; pushUndo(before); fullRefresh();
+};
+document.getElementById('btnPaintPart').onclick = () => {
+  const p = getPart(selectedPartId); if (!p) return;
+  const before = cloneModel();
+  for (const key of Object.keys(p.voxels)) p.voxels[key] = activeMatId;
+  pushUndo(before); rebuildScene();
+};
+document.getElementById('btnAddHex').onclick = () => {
+  const hex = document.getElementById('hexInput').value.trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) { setStatus('Invalid hex (#RRGGBB)'); return; }
+  const id = 'hex_' + Object.keys(model.palette).length;
+  model.palette[id] = { id, name:hex, color:hex }; activeMatId = id; refreshPalette();
+};
+document.getElementById('btnSave').onclick = () => downloadText(`${safeName(model.name)}.voxjson`, JSON.stringify({ schemaVersion:1, ...model }, null, 2));
+document.getElementById('btnOpen').onclick = () => document.getElementById('fileOpen').click();
+document.getElementById('fileOpen').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { loadModel(JSON.parse(await f.text())); setStatus(`Opened ${f.name}`); } catch { setStatus('Invalid .voxjson'); }
+};
+document.getElementById('btnExportObj').onclick = exportObj;
+document.getElementById('btnExportFbx').onclick = exportFbx;
+
+// AI Assistant (Offline Mock with Preview / Apply / Cancel)
+const norm = s => (s||'').toLowerCase().replace(/ı/g,'i').replace(/İ/g,'i').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ş/g,'s').replace(/ö/g,'o').replace(/ç/g,'c');
+function submitAi() {
+  const raw = document.getElementById('aiPrompt').value.trim(); if (!raw) return;
+  const n = norm(raw);
+  if (n.includes('olustur') || n.includes('create') || n.includes('generate')) {
+    let kind = null;
+    if (n.includes('kamyon')||n.includes('truck')) kind = 'truck';
+    else if (n.includes('araba')||n.includes('car')) kind = 'car';
+    else if (n.includes('ev')||n.includes('house')) kind = 'house';
+    else if (n.includes('agac')||n.includes('tree')) kind = 'tree';
+    else if (n.includes('robot')) kind = 'robot';
+    if (!kind) { setStatus('Desteklenen AI modelleri: Araba, Kamyon, Ev, Ağaç, Robot'); return; }
+    const m = createSample(kind);
+    pendingAi = { kind:'gen', summary:`Generate '${m.name}' (${m.parts.length} parts)`, model:m };
+  } else {
+    const colorMap = { kirmizi:'red', red:'red', mavi:'blue', blue:'blue', yesil:'green', sari:'yellow', beyaz:'white', siyah:'black', altin:'gold' };
+    let mat = null; for (const [ck,cv] of Object.entries(colorMap)) if (n.includes(ck)) { mat = cv; break; }
+    const targets = n.includes('kasa') ? model.parts.filter(p=>p.id.includes('cargo'))
+      : n.includes('teker') ? model.parts.filter(p=>p.id.includes('wheel'))
+      : n.includes('kabin') ? model.parts.filter(p=>p.id.includes('cab'))
+      : [getPart(selectedPartId) || model.parts[0]];
+    if (n.includes('buyut')) {
+      pendingAi = { kind:'edit', summary:`Scale ${targets.map(t=>t.name).join(', ')} by 1.3x`, run: () => targets.forEach(t => t.scale = t.scale.map(s=>s*1.3)) };
+    } else if (n.includes('sil') || n.includes('kaldir')) {
+      pendingAi = { kind:'edit', summary:`Remove ${targets.map(t=>t.name).join(', ')}`, run: () => { const ids=new Set(targets.map(t=>t.id)); model.parts = model.parts.filter(p=>!ids.has(p.id)); } };
+    } else {
+      const useMat = mat || activeMatId;
+      pendingAi = { kind:'edit', summary:`Paint ${targets.map(t=>t.name).join(', ')} -> ${useMat}`, run: () => targets.forEach(t => { for (const key of Object.keys(t.voxels)) t.voxels[key] = useMat; }) };
+    }
+  }
+  document.getElementById('aiPreviewText').textContent = 'AI Preview — ' + pendingAi.summary;
+  document.getElementById('aiPreview').style.display = 'flex';
+}
+document.getElementById('btnAiSend').onclick = submitAi;
+document.getElementById('aiPrompt').onkeydown = e => { if (e.key === 'Enter') submitAi(); };
+document.getElementById('btnAiApply').onclick = () => {
+  if (!pendingAi) return;
+  if (pendingAi.kind === 'gen') loadModel(pendingAi.model);
+  else { const before = cloneModel(); pendingAi.run(); pushUndo(before); fullRefresh(); }
+  setStatus('Applied: ' + pendingAi.summary);
+  pendingAi = null; document.getElementById('aiPreview').style.display = 'none';
+};
+document.getElementById('btnAiCancel').onclick = () => { pendingAi = null; document.getElementById('aiPreview').style.display = 'none'; setStatus('AI proposal canceled'); };
+
+// Keyboard shortcuts (disabled while typing in inputs)
+window.addEventListener('keydown', e => {
+  if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+  if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); document.getElementById('btnUndo').click(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); document.getElementById('btnRedo').click(); return; }
+  const kLow = e.key.toLowerCase();
+  if (kLow === 'b') setVoxelTool('place');
+  else if (kLow === 'x') setVoxelTool('erase');
+  else if (kLow === 'g') setVoxelTool('paint');
+  else if (kLow === 'l') setVoxelTool('box');
+  else if (kLow === 'k') setVoxelTool('bucket');
+  else if (kLow === 'i') setVoxelTool('pick');
+  else if (kLow === 'w') { setMode('part'); gizmo.setMode('translate'); }
+  else if (kLow === 'e') { setMode('part'); gizmo.setMode('rotate'); }
+  else if (kLow === 'r') { setMode('part'); gizmo.setMode('scale'); }
+  else if (kLow === 'f') document.getElementById('btnFocus').click();
+});
+
+function loadModel(m) {
+  model = m; undoStack = []; redoStack = [];
+  selectedPartId = model.parts[0]?.id || null;
+  sliceY = 0; document.getElementById('txtSliceY').textContent = '0';
+  fullRefresh();
+  document.getElementById('btnFocus').click();
+}
+
+function fullRefresh() {
+  rebuildGuides(); rebuildScene(); refreshPalette(); refreshHierarchy(); updateInspector(); updateHistoryBtns();
+}
+
+function resize() {
+  const w = container.clientWidth, h = container.clientHeight;
+  camera.aspect = w / Math.max(1, h);
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+window.addEventListener('resize', resize);
+resize();
+loadModel(model);
+
+(function animate() {
+  requestAnimationFrame(animate);
+  orbit.update();
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
