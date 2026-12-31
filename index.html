@@ -279,8 +279,9 @@
       <label class="row" style="color:var(--muted); margin-right:6px; cursor:pointer;">
         <input id="chkMerge" type="checkbox" /> Merge Mesh
       </label>
-      <button id="btnExportObj">Export OBJ+MTL</button>
-      <button id="btnExportFbx" class="success">Export FBX (Unity)</button>
+      <button id="btnExportObj">Export OBJ</button>
+      <button id="btnExportFbx" class="success">Export FBX (Binary)</button>
+      <button id="btnExportGlb" class="active">Export GLB (Blender/Unity)</button>
     </div>
   </header>
 
@@ -377,9 +378,10 @@
           <button id="mBtnOpen">Open</button>
           <button id="mBtnSave">Save</button>
         </div>
-        <div class="grid-2">
-          <button id="mBtnExportObj">Export OBJ</button>
-          <button id="mBtnExportFbx" class="success">Export FBX</button>
+        <div class="grid-3">
+          <button id="mBtnExportObj">OBJ</button>
+          <button id="mBtnExportFbx" class="success">FBX</button>
+          <button id="mBtnExportGlb" class="active">GLB</button>
         </div>
       </div>
 
@@ -527,6 +529,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 // ==================== PALETTE & MODEL STATE ====================
 function defaultPalette() {
@@ -1185,70 +1188,330 @@ function exportObj() {
   setStatus(`Exported ${base}.obj + .mtl (hidden faces culled)`);
 }
 
+function downloadBlob(filename, blob) {
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+// ==================== REAL BINARY FBX 7.4 WRITER (BLENDER / UNITY / GODOT) ====================
+function buildBinaryFbx74(recs, mats) {
+  const enc = new TextEncoder();
+  const P = {
+    I: v => ({ t:'I', v: Math.trunc(v) }),
+    L: v => ({ t:'L', v: BigInt(Math.trunc(v)) }),
+    D: v => ({ t:'D', v: Number(v) }),
+    C: v => ({ t:'C', v: v ? 1 : 0 }),
+    S: v => ({ t:'S', v: enc.encode(String(v)) }),
+    d: arr => ({ t:'d', v: Float64Array.from(arr) }),
+    i: arr => ({ t:'i', v: Int32Array.from(arr) })
+  };
+  const N = (name, props = [], children = null) => ({ name: enc.encode(name), props, children });
+
+  function propSize(p) {
+    if (p.t === 'C') return 2;
+    if (p.t === 'I') return 5;
+    if (p.t === 'D' || p.t === 'L') return 9;
+    if (p.t === 'S') return 5 + p.v.byteLength;
+    if (p.t === 'd') return 13 + p.v.byteLength;
+    if (p.t === 'i') return 13 + p.v.byteLength;
+    return 0;
+  }
+
+  function nodeSize(node) {
+    let pLen = 0;
+    for (const p of node.props) pLen += propSize(p);
+    let size = 13 + node.name.byteLength + pLen;
+    if (node.children !== null) {
+      for (const c of node.children) size += nodeSize(c);
+      size += 13; // child list null sentinel
+    }
+    node._pLen = pLen;
+    node._size = size;
+    return size;
+  }
+
+  const matIdx = new Map(mats.map((x, idx) => [x.m.id, idx]));
+  const partMap = new Map();
+  for (const r of recs) if (r.partId) partMap.set(r.partId, r.modId);
+
+  const objectNodes = [];
+  for (const r of recs) {
+    const pvi = [];
+    for (let j = 0; j < r.d.indices.length; j += 3) {
+      pvi.push(r.d.indices[j], r.d.indices[j + 1], ~r.d.indices[j + 2]);
+    }
+    const matArr = r.d.triMats.map(m => matIdx.get(m) ?? 0);
+    objectNodes.push(N('Geometry', [P.L(r.geoId), P.S(`${r.name}_Mesh\x00\x01Geometry`), P.S('Mesh')], [
+      N('GeometryVersion', [P.I(124)]),
+      N('Vertices', [P.d(r.d.positions)]),
+      N('PolygonVertexIndex', [P.i(pvi)]),
+      N('LayerElementNormal', [P.I(0)], [
+        N('Version', [P.I(101)]),
+        N('Name', [P.S('')]),
+        N('MappingInformationType', [P.S('ByVertice')]),
+        N('ReferenceInformationType', [P.S('Direct')]),
+        N('Normals', [P.d(r.d.normals)])
+      ]),
+      N('LayerElementMaterial', [P.I(0)], [
+        N('Version', [P.I(101)]),
+        N('Name', [P.S('')]),
+        N('MappingInformationType', [P.S('ByPolygon')]),
+        N('ReferenceInformationType', [P.S('IndexToDirect')]),
+        N('Materials', [P.i(matArr)])
+      ]),
+      N('Layer', [P.I(0)], [
+        N('Version', [P.I(100)]),
+        N('LayerElement', [], [
+          N('Type', [P.S('LayerElementNormal')]),
+          N('TypedIndex', [P.I(0)])
+        ]),
+        N('LayerElement', [], [
+          N('Type', [P.S('LayerElementMaterial')]),
+          N('TypedIndex', [P.I(0)])
+        ])
+      ])
+    ]));
+  }
+
+  for (const r of recs) {
+    objectNodes.push(N('Model', [P.L(r.modId), P.S(`${r.name}\x00\x01Model`), P.S('Mesh')], [
+      N('Version', [P.I(232)]),
+      N('Properties70', [], [
+        N('P', [P.S('Lcl Translation'), P.S('Lcl Translation'), P.S(''), P.S('A'), P.D(r.pos[0]), P.D(r.pos[1]), P.D(r.pos[2])]),
+        N('P', [P.S('Lcl Rotation'), P.S('Lcl Rotation'), P.S(''), P.S('A'), P.D(r.rot[0]), P.D(r.rot[1]), P.D(r.rot[2])]),
+        N('P', [P.S('Lcl Scaling'), P.S('Lcl Scaling'), P.S(''), P.S('A'), P.D(r.scale[0]), P.D(r.scale[1]), P.D(r.scale[2])])
+      ]),
+      N('Shading', [P.C(true)]),
+      N('Culling', [P.S('CullingOff')])
+    ]));
+  }
+
+  for (const mt of mats) {
+    const c = new THREE.Color(mt.m.color);
+    objectNodes.push(N('Material', [P.L(mt.id), P.S(`${mt.name}\x00\x01Material`), P.S('')], [
+      N('Version', [P.I(102)]),
+      N('ShadingModel', [P.S('phong')]),
+      N('MultiLayer', [P.I(0)]),
+      N('Properties70', [], [
+        N('P', [P.S('DiffuseColor'), P.S('Color'), P.S(''), P.S('A'), P.D(c.r), P.D(c.g), P.D(c.b)]),
+        N('P', [P.S('Diffuse'), P.S('Vector3D'), P.S('Vector'), P.S(''), P.D(c.r), P.D(c.g), P.D(c.b)]),
+        N('P', [P.S('Opacity'), P.S('double'), P.S('Number'), P.S(''), P.D(mt.m.glass ? 0.72 : 1.0)])
+      ])
+    ]));
+  }
+
+  const connNodes = [];
+  for (const r of recs) {
+    const parentFbx = (r.parentId && partMap.has(r.parentId)) ? partMap.get(r.parentId) : 0;
+    connNodes.push(N('C', [P.S('OO'), P.L(r.modId), P.L(parentFbx)]));
+    connNodes.push(N('C', [P.S('OO'), P.L(r.geoId), P.L(r.modId)]));
+    for (const mt of mats) connNodes.push(N('C', [P.S('OO'), P.L(mt.id), P.L(r.modId)]));
+  }
+
+  const rootNodes = [
+    N('FBXHeaderExtension', [], [
+      N('FBXHeaderVersion', [P.I(1003)]),
+      N('FBXVersion', [P.I(7400)]),
+      N('Creator', [P.S('Voxel Studio')])
+    ]),
+    N('GlobalSettings', [], [
+      N('Version', [P.I(1000)]),
+      N('Properties70', [], [
+        N('P', [P.S('UpAxis'), P.S('int'), P.S('Integer'), P.S(''), P.I(1)]),
+        N('P', [P.S('UpAxisSign'), P.S('int'), P.S('Integer'), P.S(''), P.I(1)]),
+        N('P', [P.S('FrontAxis'), P.S('int'), P.S('Integer'), P.S(''), P.I(2)]),
+        N('P', [P.S('FrontAxisSign'), P.S('int'), P.S('Integer'), P.S(''), P.I(1)]),
+        N('P', [P.S('CoordAxis'), P.S('int'), P.S('Integer'), P.S(''), P.I(0)]),
+        N('P', [P.S('CoordAxisSign'), P.S('int'), P.S('Integer'), P.S(''), P.I(1)]),
+        N('P', [P.S('UnitScaleFactor'), P.S('double'), P.S('Number'), P.S(''), P.D(1.0)])
+      ])
+    ]),
+    N('Documents', [], [
+      N('Count', [P.I(1)]),
+      N('Document', [P.L(1), P.S('Scene'), P.S('Scene')], [
+        N('Properties70', [], [
+          N('P', [P.S('SourceObject'), P.S('object'), P.S(''), P.S('')]),
+          N('P', [P.S('ActiveAnimStackName'), P.S('KString'), P.S(''), P.S(''), P.S('')])
+        ]),
+        N('RootNode', [P.L(0)])
+      ])
+    ]),
+    N('References', [], []),
+    N('Definitions', [], [
+      N('Version', [P.I(100)]),
+      N('Count', [P.I(1 + recs.length * 2 + mats.length)]),
+      N('ObjectType', [P.S('GlobalSettings')], [N('Count', [P.I(1)])]),
+      N('ObjectType', [P.S('Geometry')], [N('Count', [P.I(recs.length)])]),
+      N('ObjectType', [P.S('Model')], [N('Count', [P.I(recs.length)])]),
+      N('ObjectType', [P.S('Material')], [N('Count', [P.I(mats.length)])])
+    ]),
+    N('Objects', [], objectNodes),
+    N('Connections', [], connNodes)
+  ];
+
+  // Compute total buffer length (27-byte header + nodes + 13-byte null + footer)
+  let bodyLen = 27;
+  for (const rn of rootNodes) bodyLen += nodeSize(rn);
+  bodyLen += 13; // top-level null record
+  const afterFooterId = bodyLen + 16;
+  let pad = (16 - (afterFooterId % 16)) % 16;
+  if (pad === 0) pad = 16;
+  const totalLen = afterFooterId + pad + 4 + 120 + 16;
+
+  const buf = new ArrayBuffer(totalLen);
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  let off = 0;
+
+  // 27-byte Kaydara Binary FBX 7400 Header
+  const magic = [
+    0x4b,0x61,0x79,0x64,0x61,0x72,0x61,0x20,0x46,0x42,0x58,0x20,
+    0x42,0x69,0x6e,0x61,0x72,0x79,0x20,0x20,0x00,0x1a,0x00
+  ];
+  u8.set(magic, 0); off = 23;
+  dv.setUint32(off, 7400, true); off += 4;
+
+  function writeNode(node) {
+    const endOffset = off + node._size;
+    dv.setUint32(off, endOffset, true); off += 4;
+    dv.setUint32(off, node.props.length, true); off += 4;
+    dv.setUint32(off, node._pLen, true); off += 4;
+    u8[off++] = node.name.byteLength;
+    u8.set(node.name, off); off += node.name.byteLength;
+
+    for (const p of node.props) {
+      u8[off++] = p.t.charCodeAt(0);
+      if (p.t === 'C') { u8[off++] = p.v; }
+      else if (p.t === 'I') { dv.setInt32(off, p.v, true); off += 4; }
+      else if (p.t === 'D') { dv.setFloat64(off, p.v, true); off += 8; }
+      else if (p.t === 'L') { dv.setBigInt64(off, p.v, true); off += 8; }
+      else if (p.t === 'S') {
+        dv.setUint32(off, p.v.byteLength, true); off += 4;
+        u8.set(p.v, off); off += p.v.byteLength;
+      } else if (p.t === 'd' || p.t === 'i') {
+        dv.setUint32(off, p.v.length, true); off += 4;
+        dv.setUint32(off, 0, true); off += 4; // uncompressed
+        dv.setUint32(off, p.v.byteLength, true); off += 4;
+        u8.set(new Uint8Array(p.v.buffer, p.v.byteOffset, p.v.byteLength), off);
+        off += p.v.byteLength;
+      }
+    }
+    if (node.children !== null) {
+      for (const c of node.children) writeNode(c);
+      off += 13; // 13 zero bytes already zero-initialized
+    }
+  }
+
+  for (const rn of rootNodes) writeNode(rn);
+  off += 13; // top-level null record
+
+  // FBX 7400 Binary Footer
+  u8.set([0xfa,0xbc,0xab,0x09,0xd0,0xc8,0xd4,0x66,0xb1,0x76,0xfb,0x83,0x1c,0xf7,0x26,0x7e], off);
+  off += 16 + pad;
+  dv.setUint32(off, 7400, true);
+  off += 4 + 120;
+  u8.set([0xf8,0x5a,0x8c,0x6a,0xde,0xf5,0xd9,0x7e,0xec,0xe9,0x0c,0xe3,0x75,0x8f,0x29,0x0b], off);
+
+  return u8;
+}
+
 function exportFbx() {
   const merge = document.getElementById('chkMerge').checked;
   const base = safeName(model.name);
   let nextId = 100000;
   const mats = Object.values(model.palette).map(m => ({ id: nextId++, m, name: safeName(m.id) }));
-  const matIdx = new Map(mats.map((x,i) => [x.m.id, i]));
   const recs = [];
-  const partMap = new Map();
 
   const visibleParts = model.parts.filter(p => p.visible && Object.keys(p.voxels).length > 0);
+  if (!visibleParts.length) { setStatus('Export edilecek küp yok'); return; }
+
   if (merge) {
     const merged = { positions:[], normals:[], indices:[], triMats:[] };
     for (const p of visibleParts) {
       const d = buildPartGeometryData(p);
       const off = merged.positions.length / 3;
-      for (let i=0; i<d.positions.length; i+=3) {
-        merged.positions.push(d.positions[i]+p.pos[0], d.positions[i+1]+p.pos[1], d.positions[i+2]+p.pos[2]);
-        merged.normals.push(d.normals[i], d.normals[i+1], d.normals[i+2]);
+      for (let i = 0; i < d.positions.length; i += 3) {
+        merged.positions.push(d.positions[i] + p.pos[0], d.positions[i + 1] + p.pos[1], d.positions[i + 2] + p.pos[2]);
+        merged.normals.push(d.normals[i], d.normals[i + 1], d.normals[i + 2]);
       }
       d.indices.forEach(idx => merged.indices.push(idx + off));
       d.triMats.forEach(m => merged.triMats.push(m));
     }
-    recs.push({ geoId:nextId++, modId:nextId++, name:base, parentId:null, pos:[0,0,0], rot:[0,0,0], scale:[1,1,1], d:merged });
+    recs.push({ geoId:nextId++, modId:nextId++, partId:null, parentId:null, name:base, pos:[0,0,0], rot:[0,0,0], scale:[1,1,1], d:merged });
   } else {
     for (const p of visibleParts) {
-      const rec = { geoId:nextId++, modId:nextId++, partId:p.id, parentId:p.parentId, name:safeName(p.name), pos:p.pos, rot:p.rot, scale:p.scale, d:buildPartGeometryData(p) };
-      recs.push(rec);
-      partMap.set(p.id, rec.modId);
+      recs.push({ geoId:nextId++, modId:nextId++, partId:p.id, parentId:p.parentId, name:safeName(p.name), pos:p.pos, rot:p.rot, scale:p.scale, d:buildPartGeometryData(p) });
     }
   }
 
-  let fbx = `; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n\tCreator: "Voxel Studio"\n}\n`;
-  fbx += `Definitions:  {\n\tVersion: 100\n\tCount: ${1 + recs.length*2 + mats.length}\n\tObjectType: "GlobalSettings" { Count: 1 }\n\tObjectType: "Geometry" { Count: ${recs.length} }\n\tObjectType: "Model" { Count: ${recs.length} }\n\tObjectType: "Material" { Count: ${mats.length} }\n}\nObjects:  {\n`;
-  for (const r of recs) {
-    const triCount = r.d.indices.length / 3;
-    const pvi = [];
-    for (let i=0; i<r.d.indices.length; i+=3) pvi.push(r.d.indices[i], r.d.indices[i+1], ~r.d.indices[i+2]);
-    const matArr = r.d.triMats.map(m => matIdx.get(m) ?? 0);
-    fbx += `\tGeometry: ${r.geoId}, "Geometry::${r.name}_Mesh", "Mesh" {\n`;
-    fbx += `\t\tVertices: *${r.d.positions.length} { a: ${r.d.positions.map(v=>v.toFixed(3)).join(',')} }\n`;
-    fbx += `\t\tPolygonVertexIndex: *${pvi.length} { a: ${pvi.join(',')} }\n`;
-    fbx += `\t\tLayerElementNormal: 0 { Version: 101 Name: "" MappingInformationType: "ByVertice" ReferenceInformationType: "Direct" Normals: *${r.d.normals.length} { a: ${r.d.normals.join(',')} } }\n`;
-    fbx += `\t\tLayerElementMaterial: 0 { Version: 101 Name: "" MappingInformationType: "ByPolygon" ReferenceInformationType: "IndexToDirect" Materials: *${matArr.length} { a: ${matArr.join(',')} } }\n`;
-    fbx += `\t\tLayer: 0 { Version: 100 LayerElement: { Type: "LayerElementNormal", TypedIndex: 0 } LayerElement: { Type: "LayerElementMaterial", TypedIndex: 0 } }\n\t}\n`;
+  const bytes = buildBinaryFbx74(recs, mats);
+  downloadBlob(`${base}.fbx`, new Blob([bytes], { type: 'application/octet-stream' }));
+  setStatus(`Exported Binary FBX 7.4: ${base}.fbx (${recs.length} mesh — Blender & Unity uyumlu!)`);
+}
+
+function exportGlb() {
+  const merge = document.getElementById('chkMerge').checked;
+  const base = safeName(model.name);
+  const exportRoot = new THREE.Group();
+  exportRoot.name = base;
+  const visibleParts = model.parts.filter(p => p.visible && Object.keys(p.voxels).length > 0);
+  if (!visibleParts.length) { setStatus('Export edilecek küp yok'); return; }
+
+  const makeMeshFromData = (name, d) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.normals, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(d.colors, 3));
+    geo.setIndex(d.indices);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = name;
+    return mesh;
+  };
+
+  if (merge) {
+    const merged = { positions:[], normals:[], colors:[], indices:[] };
+    for (const p of visibleParts) {
+      const d = buildPartGeometryData(p);
+      const off = merged.positions.length / 3;
+      for (let i = 0; i < d.positions.length; i += 3) {
+        merged.positions.push(d.positions[i] + p.pos[0], d.positions[i + 1] + p.pos[1], d.positions[i + 2] + p.pos[2]);
+        merged.normals.push(d.normals[i], d.normals[i + 1], d.normals[i + 2]);
+        merged.colors.push(d.colors[i], d.colors[i + 1], d.colors[i + 2]);
+      }
+      d.indices.forEach(idx => merged.indices.push(idx + off));
+    }
+    exportRoot.add(makeMeshFromData(base, merged));
+  } else {
+    const nodeMap = new Map();
+    for (const p of visibleParts) {
+      const grp = new THREE.Group();
+      grp.name = safeName(p.name);
+      grp.position.set(...p.pos);
+      grp.rotation.set(THREE.MathUtils.degToRad(p.rot[0]), THREE.MathUtils.degToRad(p.rot[1]), THREE.MathUtils.degToRad(p.rot[2]));
+      grp.scale.set(...p.scale);
+      grp.add(makeMeshFromData(safeName(p.name) + '_Mesh', buildPartGeometryData(p)));
+      nodeMap.set(p.id, grp);
+    }
+    for (const p of visibleParts) {
+      const grp = nodeMap.get(p.id);
+      if (p.parentId && nodeMap.has(p.parentId)) nodeMap.get(p.parentId).add(grp);
+      else exportRoot.add(grp);
+    }
   }
-  for (const r of recs) {
-    fbx += `\tModel: ${r.modId}, "Model::${r.name}", "Mesh" {\n\t\tVersion: 232\n\t\tProperties70: {\n`;
-    fbx += `\t\t\tP: "Lcl Translation", "Lcl Translation", "", "A",${r.pos.join(',')}\n`;
-    fbx += `\t\t\tP: "Lcl Rotation", "Lcl Rotation", "", "A",${r.rot.join(',')}\n`;
-    fbx += `\t\t\tP: "Lcl Scaling", "Lcl Scaling", "", "A",${r.scale.join(',')}\n\t\t}\n\t\tShading: T\n\t}\n`;
-  }
-  for (const mt of mats) {
-    const c = new THREE.Color(mt.m.color);
-    fbx += `\tMaterial: ${mt.id}, "Material::${mt.name}", "" {\n\t\tVersion: 102\n\t\tShadingModel: "phong"\n\t\tProperties70: {\n\t\t\tP: "DiffuseColor", "Color", "", "A",${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)}\n\t\t}\n\t}\n`;
-  }
-  fbx += `}\nConnections:  {\n`;
-  for (const r of recs) {
-    const parentFbx = (!merge && r.parentId && partMap.has(r.parentId)) ? partMap.get(r.parentId) : 0;
-    fbx += `\tC: "OO",${r.modId},${parentFbx}\n\tC: "OO",${r.geoId},${r.modId}\n`;
-    for (const mt of mats) fbx += `\tC: "OO",${mt.id},${r.modId}\n`;
-  }
-  fbx += `}\n`;
-  downloadText(`${base}.fbx`, fbx);
-  setStatus(`Exported ${base}.fbx (${recs.length} hierarchical optimized meshes — Unity ready!)`);
+
+  const exporter = new GLTFExporter();
+  exporter.parse(
+    exportRoot,
+    result => {
+      downloadBlob(`${base}.glb`, new Blob([result], { type: 'model/gltf-binary' }));
+      setStatus(`Exported Binary GLB: ${base}.glb (${visibleParts.length} parça — Blender / Unity / Godot uyumlu!)`);
+    },
+    err => setStatus(`GLB Export Hatası: ${err.message || err}`),
+    { binary: true }
+  );
 }
 
 // ==================== UI REFRESH & BINDINGS ====================
@@ -1397,6 +1660,7 @@ document.getElementById('mBtnOpen').onclick = () => { document.getElementById('b
 document.getElementById('mBtnSave').onclick = () => { document.getElementById('btnSave').click(); openMobileSheet(null); };
 document.getElementById('mBtnExportObj').onclick = () => { exportObj(); openMobileSheet(null); };
 document.getElementById('mBtnExportFbx').onclick = () => { exportFbx(); openMobileSheet(null); };
+document.getElementById('mBtnExportGlb').onclick = () => { exportGlb(); openMobileSheet(null); };
 
 // Event Listeners
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setVoxelTool(b.dataset.tool));
@@ -1482,6 +1746,7 @@ document.getElementById('fileOpen').onchange = async e => {
 };
 document.getElementById('btnExportObj').onclick = exportObj;
 document.getElementById('btnExportFbx').onclick = exportFbx;
+document.getElementById('btnExportGlb').onclick = exportGlb;
 
 // ==================== MCP-STYLE TOOL REGISTRY & REAL AI AGENT ====================
 const AI_CFG_KEY = 'voxel_studio_ai_cfg_v1';
